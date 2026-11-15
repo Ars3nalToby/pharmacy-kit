@@ -117,7 +117,17 @@ h1 .amb{color:var(--amber)}
 .ib:hover{color:var(--text);border-color:var(--line);background:var(--panel2)}
 .ib[aria-pressed=true]{color:var(--amber)}
 .ib[aria-pressed=true] path{fill:var(--amber)}
+.ib[data-a=speak][aria-pressed=true] path+path{fill:none}
 .say{margin:0;font:italic 400 1.2rem/1.4 var(--f-voice);text-wrap:pretty}
+
+.sd-box{margin-top:16px;min-height:200px;border-radius:12px;border:1px solid var(--line);background:#070f11;padding:clamp(18px,3vw,28px);display:flex;flex-direction:column;gap:14px}
+.sd-say{font-size:clamp(1.25rem,3vw,1.7rem)}
+.sd-st{margin:0;font-size:.78rem;letter-spacing:.08em;text-transform:uppercase;color:var(--faint)}
+.sd-st.go{color:var(--amber)}
+.sd-bar{height:8px;border-radius:99px;background:var(--panel2);overflow:hidden}
+.sd-bar i{display:block;height:100%;width:0;background:var(--amber)}
+.btn[aria-pressed=true][data-d=slow]{border-color:var(--amber);color:var(--amber)}
+.brk::after{content:'/';font-style:normal;color:var(--faint);opacity:.75;margin:0 .3em 0 .12em}
 .say::before{content:"\201C";color:var(--faint)} .say::after{content:"\201D";color:var(--faint)}
 .t-x .say{text-decoration:line-through;text-decoration-color:var(--coral);text-decoration-thickness:1.5px;color:var(--muted)}
 .t-x .say .kw{color:var(--muted);text-decoration:none}
@@ -391,7 +401,7 @@ footer p{margin:0 0 6px;max-width:70ch}
         <button class="btn solid" id="goA" type="button">Start at Act I</button>
         <button class="btn" id="goD" type="button">Jump to difficult customers</button>
       </div>
-      <p class="hint">Star saves a line. Copy reuses it. Open WHY for the reasoning. Practice Room has flashcards, a 16-shift plan and your debriefs.</p>
+      <p class="hint">Star saves a line. Copy reuses it. Open WHY for the reasoning. Practice Room has flashcards, a 20-shift plan and your debriefs.</p>
     </div>
     <figure class="screen" aria-label="Sample lines a manager might say">
       <div class="scr-top"><span id="scn">Scene 1 of 5</span><span><span class="rec">&#9679;</span> <span id="tc">TC 01:00:00</span></span></div>
@@ -407,6 +417,7 @@ footer p{margin:0 0 6px;max-width:70ch}
     <div class="tabs" id="tabs" role="tablist"></div>
     <div class="tools">
       <label class="search"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><input id="q" type="search" placeholder="Search lines and words: trim, 投诉" aria-label="Search lines and words"></label>
+      <button class="btn" id="core" type="button" aria-pressed="false">Core 40</button>
       <button class="btn" id="saved" type="button" aria-pressed="false">Saved (0)</button>
       <button class="btn" id="notes" type="button" aria-pressed="false">Open all notes</button>
     </div>
@@ -431,12 +442,44 @@ var $$=function(s,r){return Array.prototype.slice.call((r||document).querySelect
 var esc=function(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')};
 var fmt=function(s){return esc(s).replace(/\*([^*]+)\*/g,'<b class="kw">$1</b>')};
 var plain=function(s){return s.replace(/\*/g,'')};
+/* Pause marks: on lines over 12 words, show a faint / where to breathe. Display only: copy and read-aloud use the raw line. */
+var SEPC='\u2063';
+function marks(s){
+  var total=plain(s).trim().split(/\s+/).length;if(total<=12)return s;
+  var parts=s.split(/([,;:.?!]\s+)/),out='',acc=0,seen=0,made=0;
+  for(var i=0;i<parts.length;i+=2){
+    var seg=parts[i],sep=parts[i+1]||'',wc=plain(seg).trim().split(/\s+/).filter(Boolean).length;
+    acc+=wc;seen+=wc;out+=seg;
+    if(sep){var ok=acc>=4&&(total-seen)>=3&&made<2;out+=sep.replace(/\s+$/,'')+(ok?SEPC:'')+' ';if(ok){made++;acc=0}}
+  }
+  if(!made){var f=s.replace(/(\s)(and|so|because|before|if|when|which|then)(\s)/,'$1'+SEPC+'$2$3');if(f!==s&&s.split(/\s+/).indexOf('and')>3)return f}
+  return made?out:s;
+}
+var fmtp=function(s){return fmt(marks(s)).replace(/\u2063/g,'<i class="brk" aria-hidden="true"></i>')};
+/* Read-aloud: Australian English voice where the device has one. Tap again to stop. */
+var TTS=!!(window.speechSynthesis&&window.SpeechSynthesisUtterance),VOICE=null,SPK=null;
+function pickVoice(){try{var v=speechSynthesis.getVoices();VOICE=v.filter(function(x){return /en[-_]AU/i.test(x.lang)})[0]||v.filter(function(x){return /en[-_]GB/i.test(x.lang)})[0]||v.filter(function(x){return /^en/i.test(x.lang)})[0]||null}catch(e){}}
+if(TTS){pickVoice();try{speechSynthesis.addEventListener('voiceschanged',pickVoice)}catch(e){}}
+function say(txt,btn){
+  if(!TTS)return;
+  try{
+    var again=SPK===btn&&speechSynthesis.speaking;
+    speechSynthesis.cancel();if(SPK)SPK.removeAttribute('aria-pressed');SPK=null;
+    if(again)return;
+    var u=new SpeechSynthesisUtterance(txt.replace(/\[([^\]]+)\]/g,'$1'));
+    u.lang=VOICE?VOICE.lang:'en-AU';if(VOICE)u.voice=VOICE;u.rate=0.9;
+    u.onend=u.onerror=function(){if(btn)btn.removeAttribute('aria-pressed');if(SPK===btn)SPK=null};
+    if(btn){btn.setAttribute('aria-pressed','true');SPK=btn}
+    speechSynthesis.speak(u);
+  }catch(e){}
+}
 var el=function(t,c,html){var n=document.createElement(t);if(c)n.className=c;if(html!=null)n.innerHTML=html;return n};
 var reduce=window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 var TONE={f:'Firm',w:'Warm',n:'Steady',x:'Avoid'};
 var ICON={
  star:'<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 3.2l2.6 5.5 6 .8-4.4 4.2 1.1 6-5.3-2.9-5.3 2.9 1.1-6L3.4 9.5l6-.8z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>',
+ speak:'<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M4 9.5h3.2L12 5.5v13l-4.8-4H4z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>',
  copy:'<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M5 15V6a2 2 0 0 1 2-2h8" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>'
 };
 
@@ -459,60 +502,60 @@ var ACTS=[
  ],
  groups:[
   {t:'From peer to leader',intro:`升职后带以前的同事，是新领导最常见、也最难的处境。关系要保住，标准也要守住。`,key:`先把变化说出来，比假装一切照旧更能保住关系。公平是你最重要的资产。`,items:[
-   [`Things are a bit different now that I'm 2IC, and I'd like to talk about it openly.`,`我现在是 2IC，有些事情不一样了，我想坦白地谈一谈。`,`2IC 是 second-in-charge，副手。主动说出角色的变化，对方就不用私下猜。`,'n'],
-   [`I value working with you, and that won't change. Some of my decisions will be different from what you'd choose.`,`我很重视跟你共事，这不会变。只是我的一些决定，可能跟你会选的不一样。`,`先肯定关系，再提前预告分歧。之后真的出现分歧时，对方就不会觉得被背叛。`,'w'],
-   [`I'll hold everyone to the same standard, including the people I'm closest to.`,`我会用同一个标准对待每个人，包括跟我最熟的人。`,`先说出来，之后执行就不会被说偏心。`,'f'],
-   [`I'd rather hear it from you directly than through someone else.`,`有意见我宁愿你直接跟我说，而不是透过别人。`,`给一条正确的渠道，八卦就少一条路。`,'w'],
-   [`I'm still learning this role. Tell me when I get it wrong.`,`我还在学这个角色。我做错的时候请告诉我。`,`承认在学习，反而增加信任。但不要拿它来逃避做决定。`,'w'],
-   [`I can't share everything I'm told, and I'll always tell you what affects you.`,`我不能分享所有听到的事，但影响到你的，我一定会告诉你。`,`管理者会接触到保密的信息。先说清楚界限，之后就不会被怀疑隐瞒。`,'n'],
-   [`At work I'm your 2IC. After work, I'm still your mate.`,`上班时我是你的 2IC，下班后我仍然是你的朋友。`,`mate 是澳洲口语的朋友。把两个身份分开，两边都比较轻松。`,'w'],
-   [`Don't worry, nothing's changed. I'm still one of you.`,`别担心，什么都没变，我还是你们的一份子。`,`听起来亲切，但你一做决定，对方就会觉得被骗。改成：「Some things will change, and I'll be fair and upfront about them.」`,'x']]},
+   [`Things are a bit different now that I'm 2IC, and I'd like to talk about it openly.`,`我现在是 2IC，有些事情不一样了，我想坦白地谈一谈。`,`2IC 是 second-in-charge，副手。主动说出角色的变化，对方就不用私下猜。`,'n','leader-0-0'],
+   [`I value working with you, and that won't change. Some of my decisions will be different from what you'd choose.`,`我很重视跟你共事，这不会变。只是我的一些决定，可能跟你会选的不一样。`,`先肯定关系，再提前预告分歧。之后真的出现分歧时，对方就不会觉得被背叛。`,'w','leader-0-1'],
+   [`I'll hold everyone to the same standard, including the people I'm closest to.`,`我会用同一个标准对待每个人，包括跟我最熟的人。`,`先说出来，之后执行就不会被说偏心。`,'f','leader-0-2'],
+   [`I'd rather hear it from you directly than through someone else.`,`有意见我宁愿你直接跟我说，而不是透过别人。`,`给一条正确的渠道，八卦就少一条路。`,'w','leader-0-3'],
+   [`I'm still learning this role. Tell me when I get it wrong.`,`我还在学这个角色。我做错的时候请告诉我。`,`承认在学习，反而增加信任。但不要拿它来逃避做决定。`,'w','leader-0-4'],
+   [`I can't share everything I'm told. What affects you, I'll always tell you.`,`我听到的事，不是都能分享。但影响到你的，我一定会告诉你。`,`管理者会接触到保密的信息。先说清楚界限，之后就不会被怀疑隐瞒。`,'n','leader-0-5'],
+   [`At work I'm your 2IC. After work, I'm still your mate.`,`上班时我是你的 2IC，下班后我仍然是你的朋友。`,`mate 是澳洲口语的朋友。把两个身份分开，两边都比较轻松。`,'w','leader-0-6'],
+   [`Don't worry, nothing's changed. I'm still one of you.`,`别担心，什么都没变，我还是你们的一份子。`,`听起来亲切，但你一做决定，对方就会觉得被骗。改成：「Some things will change, and I'll be fair and upfront about them.」`,'x','leader-0-7']]},
   {t:'Building trust',intro:`信任不是靠一次大事建立的，而是靠一百次小承诺被兑现。`,key:`信任的公式：说到、做到、承认、保护。四件事反复做，团队就会跟着你。`,items:[
-   [`I'll tell you what I know, when I know it.`,`我知道什么，就会在知道的时候告诉你。`,`不完整的真话，比完美的沉默更能建立信任。`,'n'],
-   [`I said I'd sort it, and it's sorted.`,`我说过会处理，现在已经处理好了。`,`兑现承诺并且说出来，团队才会记得你说到做到。`,'f'],
-   [`I don't know yet, and I'll find out by Thursday.`,`我还不知道，周四前我会查清楚。`,`说不知道不会失去信任，乱说才会。`,'n'],
-   [`That was my mistake, not yours.`,`那是我的错，不是你的。`,`领导替团队承担，团队就愿意替领导拼命。`,'f'],
-   [`What you tell me stays with me, unless someone's safety is at risk.`,`你跟我说的不会传出去，除非涉及有人的安全。`,`保密要有清楚的例外，安全永远优先。先讲清楚，之后不会有误会。`,'n'],
-   [`I've got your back on that.`,`那件事我挺你。`,`have your back 是支持你、替你挡。要在对方真正需要时说，并且做到。`,'w'],
-   [`I changed my mind because of what you said. Thank you.`,`因为你说的话，我改变了想法。谢谢你。`,`让人看到他的意见真的有影响，他下次才会再开口。`,'w']]},
+   [`I'll tell you what I know, when I know it.`,`我知道什么，就会在知道的时候告诉你。`,`不完整的真话，比完美的沉默更能建立信任。`,'n','leader-1-0'],
+   [`I said I'd sort it, and it's sorted.`,`我说过会处理，现在已经处理好了。`,`兑现承诺并且说出来，团队才会记得你说到做到。`,'f','leader-1-1'],
+   [`I don't know yet, and I'll find out by Thursday.`,`我还不知道，周四前我会查清楚。`,`说不知道不会失去信任，乱说才会。`,'n','leader-1-2'],
+   [`That was my mistake, not yours.`,`那是我的错，不是你的。`,`领导替团队承担，团队就愿意替领导拼命。`,'f','leader-1-3'],
+   [`What you tell me stays with me, unless someone's safety is at risk.`,`你跟我说的不会传出去，除非涉及有人的安全。`,`保密要有清楚的例外，安全永远优先。先讲清楚，之后不会有误会。`,'n','leader-1-4'],
+   [`I've got your back on that.`,`那件事我挺你。`,`have your back 是支持你、替你挡。要在对方真正需要时说，并且做到。`,'w','leader-1-5'],
+   [`I changed my mind because of what you said. Thank you.`,`因为你说的话，我改变了想法。谢谢你。`,`让人看到他的意见真的有影响，他下次才会再开口。`,'w','leader-1-6']]},
   {t:'Questions great leaders ask',intro:`好的领导问的问题，比给的答案更多。这些问题可以在任何一次谈话里用。`,items:[
-   [`What's one thing that would make today easier?`,`有什么一件事能让今天轻松一点？`,`「一件事」让问题小到可以回答，也小到你能马上做。`,'w'],
-   [`What are we not talking about?`,`我们有什么还没谈到的？`,`把没说出口的问题挖出来。适合会议快结束时问。`,'n'],
-   [`What would you do if you were me?`,`如果你是我，你会怎么做？`,`邀请对方用领导的视角看问题，也是在培养下一个领导。`,'n'],
-   [`What did we learn from that?`,`我们从这件事学到了什么？`,`把失败变成资产，而不是只找责任。`,'n'],
-   [`What's the smallest next step?`,`最小的下一步是什么？`,`大问题让人卡住，小步骤让人动起来。`,'n'],
-   [`Who else needs to know?`,`还有谁需要知道？`,`很多冲突来自「没人告诉我」。这个问题可以预防它。`,'n'],
-   [`What would good look like here?`,`这件事做到什么样才算好？`,`先对齐标准，事后就不需要纠正。`,'n'],
-   [`What am I doing that gets in your way?`,`我做的哪些事妨碍了你？`,`最需要勇气问的一句。答案往往是你最快可以改的地方。`,'w']]},
+   [`What's one thing that would make today easier?`,`有什么一件事能让今天轻松一点？`,`「一件事」让问题小到可以回答，也小到你能马上做。`,'w','leader-2-0'],
+   [`What are we not talking about?`,`我们有什么还没谈到的？`,`把没说出口的问题挖出来。适合会议快结束时问。`,'n','leader-2-1'],
+   [`What would you do if you were me?`,`如果你是我，你会怎么做？`,`邀请对方用领导的视角看问题，也是在培养下一个领导。`,'n','leader-2-2'],
+   [`What did we learn from that?`,`我们从这件事学到了什么？`,`把失败变成资产，而不是只找责任。`,'n','leader-2-3'],
+   [`What's the smallest next step?`,`最小的下一步是什么？`,`大问题让人卡住，小步骤让人动起来。`,'n','leader-2-4'],
+   [`Who else needs to know?`,`还有谁需要知道？`,`很多冲突来自「没人告诉我」。这个问题可以预防它。`,'n','leader-2-5'],
+   [`What would good look like here?`,`这件事做到什么样才算好？`,`先对齐标准，事后就不需要纠正。`,'n','leader-2-6'],
+   [`What am I doing that gets in your way?`,`我做的哪些事妨碍了你？`,`最需要勇气问的一句。答案往往是你最快可以改的地方。`,'w','leader-2-7']]},
   {t:'Leading people with more experience',intro:`带比你资深、年长的人，靠的不是职位，而是尊重加上清楚的标准。`,key:`尊重他们的经验，但不要让经验成为标准的例外。最好的方法是把他们变成你的盟友。`,items:[
-   [`You've been doing this longer than I have, and I want to learn from that.`,`你做这行比我久，我想向你学习。`,`先承认对方的经验，后面的要求才听得进去。`,'w'],
-   [`I'd value your view before I decide.`,`做决定之前，我想先听你的看法。`,`征求意见，但决定权仍在你手上。`,'n'],
-   [`I've heard your experience, and I'm going a different way this time. Here's why.`,`我听了你的经验，这次我会用不同的做法。原因是这样。`,`听完、尊重、仍然做决定，并说明理由。`,'f'],
-   [`The standard is the same for everyone, however long they've been here.`,`标准对每个人都一样，不管资历多深。`,`年资不能成为例外，否则新人会跟着学。`,'f'],
-   [`Would you be willing to mentor the new intern on this?`,`你愿意在这方面带一下新实习生吗？`,`给资深的人一个受尊重的角色，他就会从阻力变成助力。`,'w'],
-   [`I'm not asking you to change how good you are. I'm asking you to change this one thing.`,`我不是要你改变你的能力，只是要你改这一件事。`,`把要求缩小到一个具体行为，对方就不会觉得整个人被否定。`,'n']]},
+   [`You've been doing this longer than I have, and I want to learn from that.`,`你做这行比我久，我想向你学习。`,`先承认对方的经验，后面的要求才听得进去。`,'w','leader-3-0'],
+   [`I'd value your view before I decide.`,`做决定之前，我想先听你的看法。`,`征求意见，但决定权仍在你手上。`,'n','leader-3-1'],
+   [`I've heard your experience, and I'm going a different way this time. Here's why.`,`我听了你的经验，这次我会用不同的做法。原因是这样。`,`听完、尊重、仍然做决定，并说明理由。`,'f','leader-3-2'],
+   [`The standard is the same for everyone, however long they've been here.`,`标准对每个人都一样，不管资历多深。`,`年资不能成为例外，否则新人会跟着学。`,'f','leader-3-3'],
+   [`Would you be willing to mentor the new intern on this?`,`你愿意在这方面带一下新实习生吗？`,`给资深的人一个受尊重的角色，他就会从阻力变成助力。`,'w','leader-3-4'],
+   [`I'm not asking you to change how good you are. I'm asking you to change this one thing.`,`我不是要你改变你的能力，只是要你改这一件事。`,`把要求缩小到一个具体行为，对方就不会觉得整个人被否定。`,'n','leader-3-5']]},
   {t:'Checking in on wellbeing',intro:`注意到同事状态不好，问一句，就是领导力。你不需要当心理咨询师。`,key:`注意到、问一句、好好听、指出可以求助的地方。如果担心有人的安全，不要让他独处，并联系 Lifeline 13 11 14 或 000。`,items:[
-   [`You've seemed a bit flat this week. Are you okay?`,`你这周看起来有点低落。你还好吗？`,`说出你注意到的具体变化，而不是下判断。flat 是澳洲口语的「低落」。`,'w'],
-   [`You don't have to tell me anything. I just wanted you to know I noticed.`,`你不用告诉我什么。我只是想让你知道我注意到了。`,`给空间，不逼问。很多人会在之后才开口。`,'w'],
-   [`Is there anything at work I can take off your plate for a while?`,`工作上有没有什么我可以先帮你分担的？`,`take off your plate 是帮你拿走一些工作。提供具体的帮助，比说「加油」有用。`,'w'],
-   [`Would a change in shifts or a few days off help?`,`调整班次或请几天假，会不会有帮助？`,`给具体的选项，对方比较容易接受。`,'w'],
-   [`Our EAP is free and confidential if you'd like to talk to someone.`,`如果你想找人谈谈，公司的 EAP 是免费而且保密的。`,`EAP 是 Employee Assistance Program，员工援助计划。先确认你们公司的安排和联系方式。`,'n'],
-   [`Thank you for telling me. Let's work out what would help.`,`谢谢你告诉我。我们一起想想什么会有帮助。`,`先感谢，再一起想办法。不要急着给答案。`,'w'],
-   [`Just toughen up. Everyone's tired.`,`坚强一点，大家都很累。`,`这句话会让人以后不敢再说。改成：「That sounds like a lot. What would help right now?」`,'x']]},
+   [`You've seemed a bit flat this week. Are you okay?`,`你这周看起来有点低落。你还好吗？`,`说出你注意到的具体变化，而不是下判断。flat 是澳洲口语的「低落」。`,'w','leader-4-0'],
+   [`You don't have to tell me anything. I just wanted you to know I noticed.`,`你不用告诉我什么。我只是想让你知道我注意到了。`,`给空间，不逼问。很多人会在之后才开口。`,'w','leader-4-1'],
+   [`Is there anything at work I can take off your plate for a while?`,`工作上有没有什么我可以先帮你分担的？`,`take off your plate 是帮你拿走一些工作。提供具体的帮助，比说「加油」有用。`,'w','leader-4-2'],
+   [`Would a change in shifts or a few days off help?`,`调整班次或请几天假，会不会有帮助？`,`给具体的选项，对方比较容易接受。`,'w','leader-4-3'],
+   [`If you'd like to talk to someone, your GP is a good start, and I can help you find support.`,`如果你想跟人谈谈，家庭医生是一个好的开始，我也可以帮你找支持。`,`不确定公司有没有 EAP（员工援助计划）时，不要承诺不存在的资源。有 EAP 再换成 EAP 的说法。`,'n','leader-4-4'],
+   [`Thank you for telling me. Let's work out what would help.`,`谢谢你告诉我。我们一起想想什么会有帮助。`,`先感谢，再一起想办法。不要急着给答案。`,'w','leader-4-5'],
+   [`Just toughen up. Everyone's tired.`,`坚强一点，大家都很累。`,`这句话会让人以后不敢再说。改成：「That sounds like a lot. What would help right now?」`,'x','leader-4-6']]},
   {t:'Protecting your own energy',intro:`好领导也要管理自己的时间和精力。累垮的领导，帮不了任何人。`,key:`不要直接说不，也不要什么都接。让对方帮你排优先顺序。`,items:[
-   [`I can take that on. What should I drop to make room for it?`,`这件事我可以接。我该放下哪一件来腾出时间？`,`不拒绝，也不硬接，把取舍交还给对方。`,'f'],
-   [`I want to do this properly, so I can have it by Thursday, not today.`,`我想把它做好，所以周四可以交，今天不行。`,`用「做好」作理由，对方比较能接受时间延后。`,'f'],
-   [`I'm at capacity this week. Can we look at it on Monday?`,`这周我已经满负荷了。我们周一再看好吗？`,`at capacity 是满负荷。说出状态，再给一个时间。`,'f'],
-   [`I'm taking my break now so I'm sharp for the rush.`,`我现在去休息，好在高峰时保持清醒。`,`领导自己休息，团队才敢休息。`,'n'],
-   [`Let me sleep on it and come back to you tomorrow.`,`让我考虑一晚，明天回复你。`,`重要的决定不用当场给。冷静后的答案通常更好。`,'n'],
-   [`I can't do that well on top of everything else. Here's what I can do.`,`加上其他工作，我没办法把它做好。这是我能做到的。`,`强调质量，而不是你的辛苦，对方比较不会觉得你在抱怨。`,'f']]},
+   [`I can take that on. What should I drop to make room for it?`,`这件事我可以接。我该放下哪一件来腾出时间？`,`不拒绝，也不硬接，把取舍交还给对方。`,'f','leader-5-0'],
+   [`I want to do this properly, so I can have it by Thursday, not today.`,`我想把它做好，所以周四可以交，今天不行。`,`用「做好」作理由，对方比较能接受时间延后。`,'f','leader-5-1'],
+   [`I'm at capacity this week. Can we look at it on Monday?`,`这周我已经满负荷了。我们周一再看好吗？`,`at capacity 是满负荷。说出状态，再给一个时间。`,'f','leader-5-2'],
+   [`I'm taking my break now so I'm sharp for the rush.`,`我现在去休息，好在高峰时保持清醒。`,`领导自己休息，团队才敢休息。`,'n','leader-5-3'],
+   [`Let me sleep on it and come back to you tomorrow.`,`让我考虑一晚，明天回复你。`,`重要的决定不用当场给。冷静后的答案通常更好。`,'n','leader-5-4'],
+   [`I can't do that well on top of everything else. Here's what I can do.`,`加上其他工作，我没办法把它做好。这是我能做到的。`,`强调质量，而不是你的辛苦，对方比较不会觉得你在抱怨。`,'f','leader-5-5']]},
   {t:'Culture and standards',intro:`文化就是团队在没人看的时候怎么做事。这些句子帮你把标准变成团队的身份。`,items:[
-   [`This is how we do things here.`,`我们这里就是这样做事的。`,`把标准说成团队的身份，而不是你个人的要求。`,'f'],
-   [`I'd rather we do fewer things well.`,`我宁愿我们少做几件事，但件件做好。`,`给团队一个清楚的优先顺序：质量大于数量。`,'n'],
-   [`We don't talk about people who aren't in the room.`,`我们不议论不在场的人。`,`一句话就能定下团队的底线。你自己要先做到。`,'f'],
-   [`If you see something that isn't right, you have my permission to stop it.`,`如果你看到不对的事，我授权你直接叫停。`,`给每个人叫停的权力，是安全文化的核心。`,'f'],
-   [`We celebrate catches, not just speed.`,`我们庆祝的是抓到错误，不只是速度。`,`你庆祝什么，团队就会做更多什么。`,'w'],
-   [`Mistakes are information. Hiding them is the only real failure.`,`错误是信息，隐瞒才是真正的失败。`,`让说出错误变得安全，问题才会早点浮出来。`,'w']]}
+   [`Every script gets a second check here. That's how we work.`,`在这里，每张处方都要第二次核对。我们就是这样做事的。`,`把抽象的「我们的做法」换成一个具体的行为，大家才知道你在说什么。`,'f','leader-6-0'],
+   [`I'd rather we do fewer things well.`,`我宁愿我们少做几件事，但件件做好。`,`给团队一个清楚的优先顺序：质量大于数量。`,'n','leader-6-1'],
+   [`We don't talk about people who aren't in the room.`,`我们不议论不在场的人。`,`一句话就能定下团队的底线。你自己要先做到。`,'f','leader-6-2'],
+   [`If you see something that isn't right, you have my permission to stop it.`,`如果你看到不对的事，我授权你直接叫停。`,`给每个人叫停的权力，是安全文化的核心。`,'f','leader-6-3'],
+   [`We celebrate catches, not just speed.`,`我们庆祝的是抓到错误，不只是速度。`,`你庆祝什么，团队就会做更多什么。`,'w','leader-6-4'],
+   [`Mistakes are information. Hiding them is the only real failure.`,`错误是信息，隐瞒才是真正的失败。`,`让说出错误变得安全，问题才会早点浮出来。`,'w','leader-6-5']]}
  ],
  bottom:[{w:'shift',nav:'Shift rhythm'}]},
 
@@ -534,73 +577,91 @@ var ACTS=[
  ],
  groups:[
   {t:'Getting the floor',intro:`开口的第一句，决定别人会不会给你时间。`,key:`要发言权的句子要短，要直接，要在决定做出之前说。决定做完之后再开口，影响力会少很多。`,items:[
-   [`Can I add something before we move on?`,`在我们继续之前，我可以补充一点吗？`,`直接要发言权，不用等空档。这不是打断，是管理会议的一部分。`,'n'],
-   [`I'd like to make a quick point.`,`我想简短说一点。`,`quick 让别人愿意给你时间。说完就要真的简短。`,'n'],
-   [`Can I come in here?`,`我可以插进来说一句吗？`,`比较随和，适合小会议或日常讨论。`,'w'],
-   [`If I could just add one thing...`,`我只想补充一点……`,`语气柔和，但要真的只说一点，别越说越长。`,'w'],
-   [`Before we decide, I'd like to put one more option on the table.`,`做决定之前，我想再提一个选项。`,`put on the table 是把选项摆出来。这个时间点最有影响力，因为决定还没做。`,'n'],
-   [`I have something that might change this. Can I share it?`,`我有一些东西可能改变这件事，我可以说吗？`,`用「可能改变」吸引注意，再问许可，别人会期待你有分量。`,'f'],
-   [`Can I take two minutes to walk you through the numbers?`,`我可以用两分钟带你看一下数字吗？`,`给出具体时长，对方更容易答应。`,'n'],
-   [`I'd like to raise something, and I want to do it respectfully.`,`我想提一件事，我会很尊重地说。`,`开头先定下基调，对方就不会立刻防御。`,'w']]},
+   [`Can I add something before we move on?`,`在我们继续之前，我可以补充一点吗？`,`直接要发言权，不用等空档。这不是打断，是管理会议的一部分。`,'n','voice-0-0'],
+   [`I'd like to make a quick point.`,`我想简短说一点。`,`quick 让别人愿意给你时间。说完就要真的简短。`,'n','voice-0-1'],
+   [`Can I come in here?`,`我可以插进来说一句吗？`,`比较随和，适合小会议或日常讨论。`,'w','voice-0-2'],
+   [`If I could just add one thing...`,`我只想补充一点……`,`语气柔和，但要真的只说一点，别越说越长。`,'w','voice-0-3'],
+   [`Before we decide, I'd like to put one more option on the table.`,`做决定之前，我想再提一个选项。`,`put on the table 是把选项摆出来。这个时间点最有影响力，因为决定还没做。`,'n','voice-0-4'],
+   [`I have something that might change this. Can I share it?`,`我有一些东西可能改变这件事，我可以说吗？`,`用「可能改变」吸引注意，再问许可，别人会期待你有分量。`,'f','voice-0-5'],
+   [`Can I take two minutes to walk you through the numbers?`,`我可以用两分钟带你看一下数字吗？`,`给出具体时长，对方更容易答应。`,'n','voice-0-6'],
+   [`I'd like to raise something, and I want to do it respectfully.`,`我想提一件事，我会很尊重地说。`,`开头先定下基调，对方就不会立刻防御。`,'w','voice-0-7']]},
   {t:'Saying it with authority',intro:`权威不是音量，是清楚：你要什么，谁负责，什么时候。`,items:[
-   [`My recommendation is to trial it for four weeks.`,`我的建议是先试四周。`,`recommendation 比 I think 更有分量，因为它表示你已经做过判断。`,'f'],
-   [`Here's where I land.`,`我的结论是这样。`,`land 是落脚的意思。听到这句，大家知道你要给结论了。`,'n'],
-   [`I'll take that one, and you'll have it by Friday.`,`这件事我来，周五前给你。`,`接下任务时同时给期限，别人立刻信任你。`,'f'],
-   [`I'll sort it today.`,`我今天处理好。`,`sort it 是澳洲常用说法，意思是搞定。简短、可靠。`,'f'],
-   [`That's my call, and I stand by it.`,`这是我的决定，我会为它负责。`,`承担决定的人才是领导。适合被质疑、但你已经想清楚的时候。`,'f'],
-   [`Here's what I need from you.`,`这是我需要你做的。`,`把请求说清楚，比暗示有效得多。`,'f'],
-   [`This is the decision, and here's why.`,`这是决定，原因是这样。`,`先结论，再理由。`,'f'],
-   [`I'm confident in the numbers. Here's how I got them.`,`我对这些数字有信心。这是我怎么算的。`,`说出来源，权威就来自可检验的事实。`,'n'],
-   [`Let me be clear about what I'm asking for.`,`让我说清楚我要的是什么。`,`复杂的讨论里，这句话把焦点拉回请求。`,'n'],
-   [`I'd like a decision by Friday.`,`我希望周五前有个决定。`,`请求加期限，对方才会排优先级。`,'f']]},
+   [`My recommendation is to trial it for four weeks.`,`我的建议是先试四周。`,`recommendation 比 I think 更有分量，因为它表示你已经做过判断。`,'f','voice-1-0'],
+   [`Here's where I land.`,`我的结论是这样。`,`land 是落脚的意思。听到这句，大家知道你要给结论了。`,'n','voice-1-1'],
+   [`I'll take that one, and you'll have it by Friday.`,`这件事我来，周五前给你。`,`接下任务时同时给期限，别人立刻信任你。`,'f','voice-1-2'],
+   [`I'll sort it today.`,`我今天处理好。`,`sort it 是澳洲常用说法，意思是搞定。简短、可靠。`,'f','voice-1-3'],
+   [`That was my call. I'd make it again, and here's why.`,`那是我的决定。我还是会这样决定，原因是这样。`,`承担决定的人才是领导。适合被质疑、但你已经想清楚的时候。`,'f','voice-1-4'],
+   [`Here's what I need from you.`,`这是我需要你做的。`,`把请求说清楚，比暗示有效得多。`,'f','voice-1-5'],
+   [`This is the decision, and here's why.`,`这是决定，原因是这样。`,`先结论，再理由。`,'f','voice-1-6'],
+   [`I'm confident in the numbers. Here's how I got them.`,`我对这些数字有信心。这是我怎么算的。`,`说出来源，权威就来自可检验的事实。`,'n','voice-1-7'],
+   [`Let me be clear about what I'm asking for.`,`让我说清楚我要的是什么。`,`复杂的讨论里，这句话把焦点拉回请求。`,'n','voice-1-8'],
+   [`I'd like a decision by Friday.`,`我希望周五前有个决定。`,`请求加期限，对方才会排优先级。`,'f','voice-1-9']]},
   {t:'Disagreeing with someone senior',intro:`不同意上级不是对抗，是提供另一个视角。重点是语气稳、理由具体、给出替代方案。`,key:`先肯定目标，再说顾虑，再给替代。你可以不同意，同时仍然是团队的一员。`,items:[
-   [`I see it a little differently. Can I explain?`,`我的看法有点不同，可以解释一下吗？`,`a little 让语气放软，Can I explain 要求发言权，但立场仍然清楚。`,'n'],
-   [`Can I offer another angle?`,`我可以提供另一个角度吗？`,`比 You're wrong 安全得多，也不放弃立场。`,'n'],
-   [`What am I missing?`,`我是不是漏掉了什么？`,`真诚的问题，既表示尊重，也会逼对方说出他的假设。`,'w'],
-   [`I respect that, and I'm not comfortable with it. Here's my concern.`,`我尊重这个想法，但我不放心。这是我的顾虑。`,`not comfortable 是最稳的反对词。后面一定要接具体顾虑。`,'f'],
-   [`I'd push back gently on that.`,`我想温和地反驳一下。`,`先预告你要反驳，对方比较不会觉得被攻击。`,'n'],
-   [`I agree with the goal. I'd go about it differently.`,`我同意目标，但做法我会不同。`,`先站在同一边，再谈方法。`,'n'],
-   [`Can we test it for two weeks and review the numbers?`,`我们可以先试两周，再看数据吗？`,`把争论变成实验。双方都不用认输。`,'n'],
-   [`I'll disagree and commit, and I'd like my concern on record.`,`我不同意，但我会执行，也希望我的顾虑被记录下来。`,`既展现团队精神，也保护你的判断。`,'f']]},
+   [`I see it a little differently. Can I explain?`,`我的看法有点不同，可以解释一下吗？`,`a little 让语气放软，Can I explain 要求发言权，但立场仍然清楚。`,'n','voice-2-0'],
+   [`Can I offer another angle?`,`我可以提供另一个角度吗？`,`比 You're wrong 安全得多，也不放弃立场。`,'n','voice-2-1'],
+   [`What am I missing?`,`我是不是漏掉了什么？`,`真诚的问题，既表示尊重，也会逼对方说出他的假设。`,'w','voice-2-2'],
+   [`I respect that. I'm still not comfortable with it, and here's why.`,`我尊重这个看法。但我还是不放心，原因是这样。`,`not comfortable 是最稳的反对词。后面一定要接具体顾虑。`,'f','voice-2-3'],
+   [`I'm not sure I agree. Can I say why?`,`我不太确定我同意。我可以说说原因吗？`,`不用「push back」这种管理词，直接说你不确定，再请求发言，对方比较不会防御。`,'n','voice-2-4'],
+   [`I agree with the goal. I'd go about it differently.`,`我同意目标，但做法我会不同。`,`先站在同一边，再谈方法。`,'n','voice-2-5'],
+   [`Can we test it for two weeks and review the numbers?`,`我们可以先试两周，再看数据吗？`,`把争论变成实验。双方都不用认输。`,'n','voice-2-6'],
+   [`I still see it differently, but I'll back the decision. Can we review it in four weeks?`,`我的看法还是不同，但我会支持这个决定。我们四周后检讨一下好吗？`,`不用「disagree and commit」这种术语。先说你仍有不同看法，再说你会支持，最后给一个检讨时间。`,'f','voice-2-7']]},
   {t:'When you\'re talked over',intro:`被打断很常见，尤其是在比你资深的人面前。你可以守住话语，而不需要变得强硬。`,items:[
-   [`Let me finish this point, and then I'll come straight to you.`,`让我把这一点说完，然后马上轮到你。`,`承诺轮到对方，对方就比较愿意等。`,'f'],
-   [`I'd like to finish my thought.`,`我想把话说完。`,`简短、平静，不需要道歉。`,'f'],
-   [`Hold that thought. I'm nearly there.`,`先别说，我快说完了。`,`比较口语，适合关系比较熟的场合。`,'w'],
-   [`I want to make sure I land this one.`,`我想确保把这一点讲清楚。`,`用「我想讲清楚」作理由，听起来不像抱怨。`,'n'],
-   [`Sorry, I wasn't finished. Thanks.`,`抱歉，我还没说完。谢谢。`,`先说 sorry 再说 thanks，语气软，但界限清楚。`,'w'],
-   [`Thanks for backing that up. That's what I proposed earlier, and I'm glad we agree.`,`谢谢你支持。这正是我稍早提议的，很高兴大家一致。`,`有人重复你的想法时，用这句话把功劳拿回来，不需要火气。`,'f']]},
+   [`Let me finish this point, and then I'll come straight to you.`,`让我把这一点说完，然后马上轮到你。`,`承诺轮到对方，对方就比较愿意等。`,'f','voice-3-0'],
+   [`I'd like to finish my thought.`,`我想把话说完。`,`简短、平静，不需要道歉。`,'f','voice-3-1'],
+   [`Hold that thought. I'm nearly there.`,`先别说，我快说完了。`,`比较口语，适合关系比较熟的场合。`,'w','voice-3-2'],
+   [`I want to make sure I land this one.`,`我想确保把这一点讲清楚。`,`用「我想讲清楚」作理由，听起来不像抱怨。`,'n','voice-3-3'],
+   [`Sorry, I wasn't finished. Thanks.`,`抱歉，我还没说完。谢谢。`,`先说 sorry 再说 thanks，语气软，但界限清楚。`,'w','voice-3-4'],
+   [`Yes, that builds on what I raised earlier. Let's lock it in.`,`对，这是接着我刚才提的来的。我们就这样定下来。`,`把别人的话接到你早先的提议上。不吵，也不让功劳被拿走。`,'f','voice-3-5']]},
   {t:'When you\'re put on the spot',intro:`被问到不知道的事时，你的反应比答案更能显示你的水平。`,key:`说「我不知道」，加上「我什么时候给你答案」，比猜错有权威得多。`,items:[
-   [`Good question. I don't have that number in front of me, so I won't guess. I'll confirm by 3pm.`,`好问题。我手上没有那个数字，我不想乱猜，三点前确认。`,`说「不知道」加上时间，比猜错更有权威。`,'f'],
-   [`Let me think about that for a moment.`,`让我想一下。`,`停顿是力量，不是弱点。`,'n'],
-   [`Here's what I do know, and here's what I'll find out.`,`我知道的是这些，我会去确认的是这些。`,`分开「已知」和「待确认」，对方信任度会提高。`,'n'],
-   [`I'm not the best person for that one. Let me find who is.`,`这个我不是最合适的人，我去找对的人。`,`承认边界，同时展现行动。`,'n'],
-   [`I got that wrong. Here's the correct figure.`,`我刚才说错了。正确的数字是这个。`,`当场更正，比之后被发现好很多。`,'f'],
-   [`Can I come back to you on that with a proper answer?`,`我可以之后给你一个完整的答案吗？`,`请求时间，不是逃避。要真的回来。`,'n']]},
+   [`I don't have that number in front of me, so I won't guess. I'll confirm by 3pm.`,`我手上没有这个数字，所以我不乱猜。我三点前确认。`,`说「不知道」加上时间，比猜错更有权威。`,'f','voice-4-0'],
+   [`Let me think about that for a moment.`,`让我想一下。`,`停顿是力量，不是弱点。`,'n','voice-4-1'],
+   [`Here's what I do know, and here's what I'll find out.`,`我知道的是这些，我会去确认的是这些。`,`分开「已知」和「待确认」，对方信任度会提高。`,'n','voice-4-2'],
+   [`I'm not the best person for that one. Let me find who is.`,`这个我不是最合适的人，我去找对的人。`,`承认边界，同时展现行动。`,'n','voice-4-3'],
+   [`I got that wrong. Here's the correct figure.`,`我刚才说错了。正确的数字是这个。`,`当场更正，比之后被发现好很多。`,'f','voice-4-4'],
+   [`Can I come back to you on that with a proper answer?`,`我可以之后给你一个完整的答案吗？`,`请求时间，不是逃避。要真的回来。`,'n','voice-4-5']]},
   {t:'Asking for what you need',intro:`很多人没得到想要的，只是因为没有清楚地要。`,items:[
-   [`I need two things from you to make this work.`,`要让这件事成功，我需要你给我两样东西。`,`先说数量，对方的注意力会集中。`,'f'],
-   [`I'd like your approval on this by Friday.`,`我希望周五前得到你的批准。`,`清楚的请求加期限。`,'f'],
-   [`Can you give me ten minutes this week? It's about my development.`,`这周可以给我十分钟吗？是关于我的成长。`,`直接说主题，对方才知道要准备。`,'n'],
-   [`I need a clear decision, so I'm not guessing.`,`我需要一个明确的决定，免得我猜。`,`把模糊带来的成本说出来。`,'f'],
-   [`I'd like feedback on how I handled that. What would you do differently?`,`我想听听你对我刚才处理方式的看法。你会怎么做不同？`,`主动要反馈的人成长更快。`,'w'],
-   [`What's one thing I could do better in the next month?`,`接下来一个月，我有什么可以做得更好？`,`问「一件事」比问「有什么意见」更容易得到真话。`,'w'],
-   [`I want to take on more. What's the gap between where I am and where you'd need me to be?`,`我想承担更多。我现在和你希望的水平差距在哪里？`,`问差距，不问机会。你会拿到可以执行的清单。`,'n'],
-   [`Can I have this in writing, so we're both clear?`,`可以给我书面确认吗？这样我们都清楚。`,`用「我们都清楚」，不会像在怀疑对方。`,'n']]},
+   [`I need two things from you to make this work.`,`要让这件事成功，我需要你给我两样东西。`,`先说数量，对方的注意力会集中。`,'f','voice-5-0'],
+   [`I'd like your approval on this by Friday.`,`我希望周五前得到你的批准。`,`清楚的请求加期限。`,'f','voice-5-1'],
+   [`Can you give me ten minutes this week? It's about my development.`,`这周可以给我十分钟吗？是关于我的成长。`,`直接说主题，对方才知道要准备。`,'n','voice-5-2'],
+   [`I need a clear decision, so I'm not guessing.`,`我需要一个明确的决定，免得我猜。`,`把模糊带来的成本说出来。`,'f','voice-5-3'],
+   [`I'd like feedback on how I handled that. What would you do differently?`,`我想听听你对我刚才处理方式的看法。你会怎么做不同？`,`主动要反馈的人成长更快。`,'w','voice-5-4'],
+   [`What's one thing I could do better in the next month?`,`接下来一个月，我有什么可以做得更好？`,`问「一件事」比问「有什么意见」更容易得到真话。`,'w','voice-5-5'],
+   [`I want to take on more. What's the gap between where I am and where you'd need me to be?`,`我想承担更多。我现在和你希望的水平差距在哪里？`,`问差距，不问机会。你会拿到可以执行的清单。`,'n','voice-5-6'],
+   [`Can I have this in writing, so we're both clear?`,`可以给我书面确认吗？这样我们都清楚。`,`用「我们都清楚」，不会像在怀疑对方。`,'n','voice-5-7']]},
   {t:'Owning mistakes',intro:`领导者犯错时的反应，团队会记很久。承担，修正，预防。`,items:[
-   [`That was my call, and here's what I've changed.`,`那是我的决定，这是我改了的地方。`,`承担加行动，两件事一起说。`,'f'],
-   [`I got that wrong. Here's the fix, and here's how I'll stop it happening again.`,`我做错了。这是修正，也是我防止再发生的方法。`,`三部分：承认、修正、预防。`,'f'],
-   [`I should have flagged it earlier. From now on I'll flag it the same day.`,`我应该早点说。以后我会当天就说。`,`给一个具体的新习惯，比说「下次注意」可信。`,'f'],
-   [`I take responsibility for that.`,`这件事我负责。`,`简短，不加借口。`,'f'],
-   [`I'm sorry. That's not the standard I hold myself to.`,`抱歉，那不是我对自己的标准。`,`让对方知道你有标准，而且你在乎。`,'w'],
-   [`The team did what I asked. If it didn't work, that's on me.`,`团队是照我的要求做的。如果没有成功，是我的责任。`,`领导者替团队承担，团队才会替领导者拼命。`,'f']]},
+   [`That was my call, and here's what I've changed.`,`那是我的决定，这是我改了的地方。`,`承担加行动，两件事一起说。`,'f','voice-6-0'],
+   [`I got that wrong. Here's the fix, and here's how I'll stop it happening again.`,`我做错了。这是修正，也是我防止再发生的方法。`,`三部分：承认、修正、预防。`,'f','voice-6-1'],
+   [`I should have flagged it earlier. From now on I'll flag it the same day.`,`我应该早点说。以后我会当天就说。`,`给一个具体的新习惯，比说「下次注意」可信。`,'f','voice-6-2'],
+   [`I take responsibility for that.`,`这件事我负责。`,`简短，不加借口。`,'f','voice-6-3'],
+   [`I'm sorry. That's not the standard I hold myself to.`,`抱歉，那不是我对自己的标准。`,`让对方知道你有标准，而且你在乎。`,'w','voice-6-4'],
+   [`The team did what I asked. If it didn't work, that's on me.`,`团队是照我的要求做的。如果没有成功，是我的责任。`,`领导者替团队承担，团队才会替领导者拼命。`,'f','voice-6-5']]},
   {t:'Running and closing a meeting',intro:`主持会议的人，通常就是被看成领导的人。这些句子让你在不提高声音的情况下掌控节奏。`,items:[
-   [`Let's start with the outcome we need by the end of this meeting.`,`我们先说，这次会议结束时需要得到什么结果。`,`先定义结果，会议就不会飘。`,'n'],
-   [`Let me summarise what I'm hearing.`,`让我总结一下我听到的。`,`总结是控制会议最简单的方法。`,'n'],
-   [`We've got five minutes left. What's the decision?`,`还剩五分钟。决定是什么？`,`用时间推动决定。`,'f'],
-   [`Let's park that one and come back to it on Thursday.`,`这个先放一放，周四再谈。`,`park 保留话题，但不让它占走时间。`,'n'],
-   [`Who's doing what, by when?`,`谁做什么，什么时候做完？`,`会议最重要的一句话。`,'f'],
-   [`To confirm: Sam owns the roster, and I'll send the numbers on Friday.`,`确认一下：Sam 负责排班，我周五送上数字。`,`重复谁、什么、何时，减少之后的误会。`,'n'],
-   [`Thanks, everyone. I'll send a short summary today.`,`谢谢大家。我今天会发一个简短的总结。`,`承诺总结，也等于拿到会议的记录权。`,'n'],
-   [`Before we close, does anyone have a concern they haven't raised?`,`在结束前，有没有谁还有没提出来的顾虑？`,`给沉默的人一个出口，也避免会后才抱怨。`,'w']]}
+   [`Let's start with the outcome we need by the end of this meeting.`,`我们先说，这次会议结束时需要得到什么结果。`,`先定义结果，会议就不会飘。`,'n','voice-7-0'],
+   [`Let me summarise what I'm hearing.`,`让我总结一下我听到的。`,`总结是控制会议最简单的方法。`,'n','voice-7-1'],
+   [`We've got five minutes left. What's the decision?`,`还剩五分钟。决定是什么？`,`用时间推动决定。`,'f','voice-7-2'],
+   [`Let's park that one and come back to it on Thursday.`,`这个先放一放，周四再谈。`,`park 保留话题，但不让它占走时间。`,'n','voice-7-3'],
+   [`Who's doing what, by when?`,`谁做什么，什么时候做完？`,`会议最重要的一句话。`,'f','voice-7-4'],
+   [`To confirm: Sam owns the roster, and I'll send the numbers on Friday.`,`确认一下：Sam 负责排班，我周五送上数字。`,`重复谁、什么、何时，减少之后的误会。`,'n','voice-7-5'],
+   [`Thanks, everyone. I'll send a short summary today.`,`谢谢大家。我今天会发一个简短的总结。`,`承诺总结，也等于拿到会议的记录权。`,'n','voice-7-6'],
+   [`Before we close, does anyone have a concern they haven't raised?`,`在结束前，有没有谁还有没提出来的顾虑？`,`给沉默的人一个出口，也避免会后才抱怨。`,'w','voice-7-7']]},
+  {t:'Calling the prescriber',intro:`打电话给医生，是药剂师最需要专业权威的时刻。结构清楚，对方就会认真听；结构乱，对方会不耐烦。`,key:`顺序：我是谁、哪位病人、什么问题、我的建议，最后复述确认（read-back）。不要只报告问题，要带着建议打电话。`,items:[
+   [`Hi, it's [your name], *pharmacist* at [pharmacy]. Have you got *two minutes* about one of your patients?`,`你好，我是 [药房] 的药剂师 [名字]。可以占用你两分钟，谈一位你的病人吗？`,`先说身份和需要多久。医生最怕不知道这通电话要讲多久，给了时间，对方就比较愿意听。`,'n','voice-8-0'],
+   [`It's about [patient], date of birth [DOB]. The script is for [medicine], and I've *noticed* [issue].`,`是关于 [病人]，出生日期 [DOB]。处方是 [药物]，我注意到 [问题]。`,`病人、药物、问题，一句讲完。这就是医院常用的 ISBAR 的前半段：Identify, Situation, Background。`,'n','voice-8-1'],
+   [`My *concern* is the interaction with their current medicine. Would you be happy for me to *change it to* [alternative]?`,`我担心的是它跟病人现在用的药有相互作用。你是否同意我改成 [替代药物]？`,`带着具体建议打电话，医生只需要说 yes 或 no。只报告问题，等于把工作丢回给对方。`,'f','voice-8-2'],
+   [`Just so I've *got it right*: [new dose], and everything else *stays the same*?`,`我确认一下：改成 [新剂量]，其他都不变，对吗？`,`read-back 复述确认。电话里的口头指示最容易听错，复述一次是安全习惯，也显得专业。`,'n','voice-8-3'],
+   [`I'll *annotate* the script with your verbal approval and note it on the patient's record.`,`我会在处方上注明你的口头同意，并记录在病人的档案里。`,`annotate 是在处方上注明。说出你会怎样记录，对方知道你做事有交代。`,'n','voice-8-4'],
+   [`I know you're busy. This is a *safety* question, so I'd rather check than guess.`,`我知道你很忙。这是安全问题，所以我宁愿确认，也不要猜。`,`医生语气急的时候用。不道歉、不退缩，把理由放在病人安全上，对方很难反驳。`,'f','voice-8-5'],
+   [`If I can't *reach* you today, I'll *hold* the script and let the patient know why.`,`如果今天联络不到你，我会先暂缓配药，并告诉病人原因。`,`说出你的后备方案，表示你不是在求对方，而是在负责任地做决定。`,'f','voice-8-6'],
+   [`Sorry, it's probably nothing, I just wanted to maybe check something quickly...`,`不好意思，可能没什么事，我只是想快快确认一下……`,`自我贬低会让医生不认真听。改成：「I'd like to check one thing on a script for your patient.」`,'x','voice-8-7']]},
+  {t:'Messages and emails',intro:`2IC 很多沟通其实是文字：员工群组、短信、给老板的电邮。文字没有语气，所以结构要比说话更清楚。`,key:`第一行就说目的（Heads-up / Action needed / FYI），给截止时间；批评和敏感的事，不要用文字，要当面说。`,items:[
+   [`*Heads-up*: we're one pharmacist down on Saturday. I'm working on cover and will *update you by 3pm*.`,`先通知：星期六少一位药剂师。我正在找人顶班，下午三点前会更新。`,`heads-up 是「先打个招呼」。说好什么时候更新，大家就不用一直追问。`,'n','voice-9-0'],
+   [`*Quick one*: can you *confirm by end of day* whether you can do Sunday, 9 to 5?`,`快问一下：今天下班前可以确认你能不能上星期天九点到五点吗？`,`有截止时间的问题才会被回答。没有期限的问题，通常会被忘记。`,'n','voice-9-1'],
+   [`*Action needed*: [name], please re-check the fridge log before close. Everyone else, *FYI only*.`,`需要行动：[名字]，请在关门前再检查冰箱记录。其他人，只是让你们知道。`,`把要做事的人和只需要知道的人分开。群组里没有点名，就等于没有人负责。`,'f','voice-9-2'],
+   [`*Summary*: Saturday scripts are up [x]%. *Ask*: one extra dispensary tech, 10 to 2. *Decision needed by* Thursday.`,`摘要：星期六处方量上升 [x]%。请求：多一位配药助理，十点到两点。需要在星期四前决定。`,`给老板或 MP 的电邮：Summary、Ask、Deadline 三行。老板通常只读前三行，所以最重要的放最前面。`,'f','voice-9-3'],
+   [`Thanks, all. Huge effort with the queue today. *Two things* for tomorrow:`,`谢谢大家，今天的排队辛苦了。明天有两件事：`,`先感谢，再给下一步。说出「两件事」，大家知道要读多少，也比较会读完。`,'w','voice-9-4'],
+   [`Happy to *jump on a call* if that's easier.`,`如果打电话比较方便，我们可以直接通话。`,`文字讲了两三回还没讲清楚，就改用电话。文字来回越多，误会越多。`,'w','voice-9-5'],
+   [`I'd rather *talk this through* in person than over text. Are you free at 2?`,`这件事我宁愿当面谈，不想用文字讲。你两点有空吗？`,`批评、坏消息、敏感的事，用文字很容易被读成更严厉的语气。约见面，本身就是尊重。`,'n','voice-9-6'],
+   [`Why hasn't anyone done the fridge log??`,`为什么没有人做冰箱记录？？`,`群组里的问号和指责会被放大，所有人都会觉得被骂。改成：「Fridge log isn't done yet. Can someone grab it before 6? Thanks.」`,'x','voice-9-7']]}
  ],
  bottom:[
   {w:'swaps',nav:'Cut the hedges',title:'Cut the hedges',intro:`这些词会让你的话听起来没把握。左边是常见的软话，右边是同样意思、但更有分量的说法。`,items:[
@@ -613,6 +674,15 @@ var ACTS=[
    [`It's just my opinion.`,`My view is...`,`just 会把自己的分量削掉。`],
    [`I guess we could...`,`Let's...`,`guess 让提议变成猜测。`],
    [`Whatever you think.`,`My recommendation is this. What's your view?`,`给出你的判断，再邀请对方。`]]},
+  {w:'swaps',nav:'Translation traps',title:'Direct-translation traps',intro:`有些话在中文逻辑里很礼貌，直接翻成英文，听起来却像命令、警告或质问。左边是常见的直译，右边是更自然的说法。`,items:[
+   [`You'd better check it.`,`Can you check it before it goes out?`,`You'd better 在英文里像警告。改成请求，再给一个时间点。`],
+   [`Why you didn't tell me?`,`What stopped you telling me earlier?`,`中文的「为什么」是问原因，英文的 Why 常常像质问。问「什么阻碍了你」，对方才会讲真话。`],
+   [`Wait a moment.`,`I'll be with you in two minutes.`,`Wait 像命令。给一个时间，对方才会安心。`],
+   [`I already told you.`,`Let me go through it again.`,`把责任放在自己身上，而不是「你没在听」。`],
+   [`Do you understand?`,`Just so I know I explained it well, how will you take it?`,`Do you understand 只会得到 yes，还暗示对方可能听不懂。让对方自己说一遍（teach-back）。`],
+   [`You should take it with food.`,`It works best [with food]. Breakfast is a good time.`,`should 像教训。给理由，再给一个具体的时间。方括号里的内容，按药物自己判断。`],
+   [`You must not be late.`,`I need you here by 9. Can you do that?`,`must 在英文里很重。「I need」加具体时间，再问对方能不能做到。`],
+   [`Come to my office.`,`Have you got five minutes for a chat?`,`Come to my office 像被叫去校长室。改成邀请，语气就不会像处分。`]]},
   {w:'coach',nav:'Presence',title:'Presence without volume',intro:`气场不靠音量，靠的是速度、停顿、位置和用词。三个杠杆都可以每天练。`,items:[
    {t:'Voice',zh:'声音',l:[`Speak slightly slower than feels natural.`,`End sentences down, not up. A rising tone sounds like a question.`,`Pause instead of saying um.`]},
    {t:'Space',zh:'空间',l:[`Sit forward, not back. Hands on the table or still.`,`Look at the person at the start and end of each point.`,`Take your space. Don't shrink into the corner of the room.`]},
@@ -640,59 +710,59 @@ var ACTS=[
  ],
  groups:[
   {t:'Announcing a change',intro:`宣布时数变动时，先讲数据，再讲动作，最后讲什么不变。`,key:`员工听到「有依据、有边界、会复盘」，抵触就会小很多。`,items:[
-   [`I'm *trimming* an hour off Tuesday afternoon. It's been our quietest block for eight weeks.`,`把周二下午减一小时，因为连续八周都是最安静的时段。`,`先讲数据，再讲动作。员工听到的是依据，不是针对谁。`,'n'],
-   [`I've *tightened* the roster around the lunch peak so the hours *follow the volume*.`,`围绕午餐高峰把排班收紧，让时数跟着业务量走。`,`follow the volume 把调整说成一个原则，而不是一次削减。`,'n'],
-   [`We're *shaving* thirty minutes off the shift overlap. The handover itself stays *protected*.`,`把班次重叠压缩三十分钟，交接本身不动。`,`shave 是最轻的动词。紧跟一句「什么不动」，对方马上放松。`,'n'],
-   [`We've *pared back* the second dispensary shift to core hours.`,`第二个配药班次削到只剩核心时段。`,`pare back 带有「一层层削到核心」的画面，比 cut 柔和，但员工仍会听出分量。`,'n'],
-   [`We need to *right-size* the team for the current script count.`,`按现在的处方量调整团队规模。`,`这个词很重，员工常听成「要减人」。用之前先准备好数字，并说明你想保住谁的时数。`,'n'],
-   [`Peak hours are *protected*. I'm not touching Monday morning or the post-5pm rush.`,`高峰时段不动，周一早上和五点后的人潮都保留。`,`protect 是最常用的安抚词。说出具体时段才可信，笼统的「高峰不动」听起来像敷衍。`,'w'],
-   [`I know this isn't what you wanted to hear. I'd rather tell you straight than have you find out from the roster.`,`我知道这不是你想听的，但我宁愿当面告诉你，也不想让你从排班表上发现。`,`员工最讨厌从排班表上发现坏消息。当面说，信任感会留下来。`,'w'],
-   [`This isn't about anyone's performance. It's about where the volume is.`,`这跟任何人的表现无关，只跟业务量在哪里有关。`,`先排除「针对个人」的误会，后面的内容对方才听得进去。`,'w'],
-   [`I'll *review* this in four weeks. If the numbers move, the hours move.`,`四周后复盘。数字变了，时数也会跟着变。`,`给一个检查点，决定就不再像永久判决，抵触会降低。`,'n']]},
+   [`I'm *trimming* an hour off Tuesday afternoon. It's been our quietest block for eight weeks.`,`把周二下午减一小时，因为连续八周都是最安静的时段。`,`先讲数据，再讲动作。员工听到的是依据，不是针对谁。`,'n','roster-0-0'],
+   [`I've *tightened* the roster around the lunch peak so the hours *follow the volume*.`,`围绕午餐高峰把排班收紧，让时数跟着业务量走。`,`follow the volume 把调整说成一个原则，而不是一次削减。`,'n','roster-0-1'],
+   [`We're *shaving* thirty minutes off the shift overlap. The handover itself stays *protected*.`,`把班次重叠压缩三十分钟，交接本身不动。`,`shave 是最轻的动词。紧跟一句「什么不动」，对方马上放松。`,'n','roster-0-2'],
+   [`We've *pared back* the second dispensary shift to core hours.`,`第二个配药班次削到只剩核心时段。`,`pare back 带有「一层层削到核心」的画面，比 cut 柔和，但员工仍会听出分量。`,'n','roster-0-3'],
+   [`Our hours need to match our script count. Right now they don't.`,`我们的时数要跟处方量对得上。现在对不上。`,`说「对不上」比 right-size 清楚，员工不会把它听成要裁人。`,'n','roster-0-4'],
+   [`Peak hours are *protected*. I'm not touching Monday morning or the post-5pm rush.`,`高峰时段不动，周一早上和五点后的人潮都保留。`,`protect 是最常用的安抚词。说出具体时段才可信，笼统的「高峰不动」听起来像敷衍。`,'w','roster-0-5'],
+   [`I know this isn't what you wanted to hear. I'd rather tell you straight than have you find out from the roster.`,`我知道这不是你想听的，但我宁愿当面告诉你，也不想让你从排班表上发现。`,`员工最讨厌从排班表上发现坏消息。当面说，信任感会留下来。`,'w','roster-0-6'],
+   [`This isn't about anyone's performance. It's about where the volume is.`,`这跟任何人的表现无关，只跟业务量在哪里有关。`,`先排除「针对个人」的误会，后面的内容对方才听得进去。`,'w','roster-0-7'],
+   [`I'll *review* this in four weeks. If the numbers move, the hours move.`,`四周后复盘。数字变了，时数也会跟着变。`,`给一个检查点，决定就不再像永久判决，抵触会降低。`,'n','roster-0-8']]},
   {t:'Lean, stretched, thin',intro:`用一个词把当前人手状态说清楚，比说「我们很忙」更专业，也更容易得到资源。`,key:`lean 是刚好够，stretched 是已经紧，thin 是有风险。三个词对应三种行动：维持、补人、立刻上报。`,items:[
-   [`We're running *lean* this week, so I can't approve any more leave.`,`这周人手刚好够，不能再批假。`,`lean 表示没有冗余。说出后果（不能批假），对方就知道这不是情绪。`,'n'],
-   [`We're *stretched* on the dispensary after 4pm.`,`四点后配药台已经吃紧。`,`stretched 比 busy 更专业，因为它指的是人力和任务不匹配，是在为之后要求加人铺路。`,'n'],
-   [`We're running *thin*, and I'm not comfortable with it. I'm raising it today.`,`人手已经很薄，我不放心，今天就会往上提。`,`thin 带有安全风险的意味。后半句「今天就提」表示你有行动，不是在抱怨。`,'f'],
-   [`Sunday night is a *skeleton crew*, so every handover matters.`,`周日晚上只剩最低人数，所以每一次交接都很重要。`,`skeleton crew 提醒大家为什么要更细心，而不是单纯告诉他们人少。`,'n'],
-   [`We'll *ramp up* before flu season and *ramp down* after the January rush.`,`流感季前逐步加人，一月高峰后逐步减。`,`ramp 表示有计划、逐步进行，员工会觉得这是周期，不是随意。`,'n'],
-   [`We'll *absorb* the extra scripts with the current team for now. If volume stays up for two weeks, we revisit the cover.`,`暂时由现有团队吸收多出来的处方量。如果连续两周都这么多，再重新看人手。`,`absorb 是「不加人」的委婉说法。一定要配上触发条件，否则员工会觉得是无限期加码。`,'f'],
-   [`I need the team to *flex* on Thursday if the Webster pack run is heavy.`,`如果周四的 Webster pack 量很大，需要大家灵活配合时间。`,`flex 是请求配合。同时说出触发条件，对方比较容易答应。`,'n'],
-   [`We're building in some *flex* so casuals can *backfill* when it gets busy.`,`我们预留一些弹性，忙的时候让兼职补位。`,`backfill 是补上空缺。把解法说出来，团队会觉得压力有出口。`,'w']]},
+   [`We're running *lean* this week, so I can't approve any more leave.`,`这周人手刚好够，不能再批假。`,`lean 表示没有冗余。说出后果（不能批假），对方就知道这不是情绪。`,'n','roster-1-0'],
+   [`We're *stretched* on the dispensary after 4pm.`,`四点后配药台已经吃紧。`,`stretched 比 busy 更专业，因为它指的是人力和任务不匹配，是在为之后要求加人铺路。`,'n','roster-1-1'],
+   [`We're running *thin*. I'm not comfortable with it, so I'm raising it today.`,`现在人手很薄。我不放心，所以今天就提出来。`,`thin 带有安全风险的意味。后半句「今天就提」表示你有行动，不是在抱怨。`,'f','roster-1-2'],
+   [`Sunday night is a *skeleton crew*, so every handover matters.`,`周日晚上只剩最低人数，所以每一次交接都很重要。`,`skeleton crew 提醒大家为什么要更细心，而不是单纯告诉他们人少。`,'n','roster-1-3'],
+   [`We'll *ramp up* before flu season and *ramp down* after the January rush.`,`流感季前逐步加人，一月高峰后逐步减。`,`ramp 表示有计划、逐步进行，员工会觉得这是周期，不是随意。`,'n','roster-1-4'],
+   [`We'll *absorb* the extra scripts with the current team for now. If volume stays up for two weeks, we revisit the cover.`,`暂时由现有团队吸收多出来的处方量。如果连续两周都这么多，再重新看人手。`,`absorb 是「不加人」的委婉说法。一定要配上触发条件，否则员工会觉得是无限期加码。`,'f','roster-1-5'],
+   [`I need the team to *flex* on Thursday if the Webster pack run is heavy.`,`如果周四的 Webster pack 量很大，需要大家灵活配合时间。`,`flex 是请求配合。同时说出触发条件，对方比较容易答应。`,'n','roster-1-6'],
+   [`We're building in some *flex* so casuals can *backfill* when it gets busy.`,`我们预留一些弹性，忙的时候让兼职补位。`,`backfill 是补上空缺。把解法说出来，团队会觉得压力有出口。`,'w','roster-1-7']]},
   {t:'Cover, leave and swaps',intro:`请假和代班是日常摩擦最多的地方。好的说法让对方感到被尊重，同时守住底线。`,items:[
-   [`We've had a sick call, so I'm *juggling* the roster to keep the dispensary covered. I'll confirm by 3pm.`,`有人请病假，我在调整排班确保配药台有人，三点前会确认。`,`给一个确认的时间点，比一句「我在处理」让人安心得多。`,'w'],
-   [`Can you *step in* this afternoon? I'll *make it up* to you with an early finish next week.`,`今天下午能不能帮忙顶一下？下周我让你早点下班补回来。`,`请别人帮忙时，同时说出补偿，对方才觉得被尊重。`,'w'],
-   [`Who can *cover* Thursday? I need it settled by tomorrow.`,`周四谁能顶班？明天之前要定下来。`,`cover 是临时代班。加上期限，避免事情拖着。`,'n'],
-   [`Are we *backfilling* that position or *absorbing* it?`,`这个空缺是要补人，还是由大家分担？`,`向 owner 或 MP 提问时很有用，因为它逼对方给出明确的决定。`,'n'],
-   [`I can *support* that leave. I need to see how the cover looks first.`,`我支持你请假，但要先看看人手是否安排得过来。`,`先说 support 再说条件，对方听到的是「可以，只是要先排好」。`,'w'],
-   [`Can we *stagger* the leave so we're not down two pharmacists at once?`,`能不能把假期错开，别让两位药剂师同时不在？`,`stagger 把问题变成排期，而不是拒绝。`,'n'],
-   [`It's a *tight* week. I'd *encourage* you to look at the following fortnight.`,`这一周很紧，建议你考虑后面的两周。`,`encourage 是委婉的拒绝，同时指出一个可行的方向。`,'w'],
-   [`Thank you for stepping in at short notice. That *kept us safe* today.`,`谢谢你临时顶上，今天因为你我们才安全。`,`把感谢连到「安全」，比单纯说谢谢更有分量。`,'w']]},
+   [`We've had a sick call, so I'm *juggling* the roster to keep the dispensary covered. I'll confirm by 3pm.`,`有人请病假，我在调整排班确保配药台有人，三点前会确认。`,`给一个确认的时间点，比一句「我在处理」让人安心得多。`,'w','roster-2-0'],
+   [`Can you *step in* this afternoon? I'll *make it up* to you with an early finish next week.`,`今天下午能不能帮忙顶一下？下周我让你早点下班补回来。`,`请别人帮忙时，同时说出补偿，对方才觉得被尊重。`,'w','roster-2-1'],
+   [`Who can *cover* Thursday? I need it settled by tomorrow.`,`周四谁能顶班？明天之前要定下来。`,`cover 是临时代班。加上期限，避免事情拖着。`,'n','roster-2-2'],
+   [`Are we *backfilling* that position or *absorbing* it?`,`这个空缺是要补人，还是由大家分担？`,`向 owner 或 MP 提问时很有用，因为它逼对方给出明确的决定。`,'n','roster-2-3'],
+   [`I can *support* that leave. I need to see how the cover looks first.`,`我支持你请假，但要先看看人手是否安排得过来。`,`先说 support 再说条件，对方听到的是「可以，只是要先排好」。`,'w','roster-2-4'],
+   [`Can we *stagger* the leave so we're not down two pharmacists at once?`,`能不能把假期错开，别让两位药剂师同时不在？`,`stagger 把问题变成排期，而不是拒绝。`,'n','roster-2-5'],
+   [`It's a *tight* week. I'd *encourage* you to look at the following fortnight.`,`这一周很紧，建议你考虑后面的两周。`,`encourage 是委婉的拒绝，同时指出一个可行的方向。`,'w','roster-2-6'],
+   [`Thank you for stepping in at short notice. That *kept us safe* today.`,`谢谢你临时顶上，今天因为你我们才安全。`,`把感谢连到「安全」，比单纯说谢谢更有分量。`,'w','roster-2-7']]},
   {t:'Cost talk',intro:`跟 owner 或 MP 谈成本时，这些词是共同语言。理解它们，你会更容易跟上对话，也更容易提出有分量的意见。`,items:[
-   [`Our labour is sitting at eleven percent of sales and the target is nine. That's the number I'm managing.`,`人力成本占营业额11%，目标是9%。这是我在管理的数字。`,`labour cost % 是排班背后的真正指标。把它说出来，员工会明白调整不是随意的。`,'n'],
-   [`Trimming two hours won't *move the needle*. We need a bigger lever.`,`减两小时改变不了什么，需要更大的杠杆。`,`move the needle 指造成可量度的变化。拿来提醒别人别纠结小调整。`,'n'],
-   [`There isn't much *headroom* in the P&L, so we need to be careful.`,`损益表里的缓冲不多，所以要小心。`,`headroom 是还有多少空间。P&L 是 profit and loss，即损益表。`,'n'],
-   [`Let's *stress-test* the roster against a ten percent drop in scripts.`,`我们用「处方量掉一成」来测试这份排班。`,`stress-test 是假设最坏情况，看撑不撑得住，是 MP 常用的思考方式。`,'n'],
-   [`Where's the *leakage*? Is it stock, wages or write-offs?`,`钱在哪里漏掉？是库存、工资还是报废？`,`leakage 是不知不觉流失的钱。先找漏洞，再谈削减。`,'n'],
-   [`We need to *sweat the assets* we have before adding anything new.`,`在加新东西之前，先把现有资源用到极致。`,`sweat the assets 是 MP 的口头禅，意思是少投入，多榨取现有的设备和人力。`,'n'],
-   [`The 60-day dispensing is *squeezing* margin on the high-volume lines.`,`60天配药在压缩高量药品的利润。`,`squeeze 是被外力压缩，像政策、批发价或竞争。用它时别把原因怪到员工身上。`,'n'],
-   [`It's a *business decision*, not a verdict on anyone's work.`,`这是商业决定，不是对任何人工作的评价。`,`这句话把决定和个人拆开。但它也暗示决定不会因为情绪而改变。`,'f']]},
+   [`Our labour is sitting at [x]% of sales and the target is [y]%. That's the number I'm managing.`,`我们的人力成本占销售额 [x]%，目标是 [y]%。这是我在管理的数字。`,`labour cost % 是排班背后的真正指标。把它说出来，员工会明白调整不是随意的。`,'n','roster-3-0'],
+   [`Trimming two hours won't *move the needle*. We need a bigger lever.`,`减两小时改变不了什么，需要更大的杠杆。`,`move the needle 指造成可量度的变化。拿来提醒别人别纠结小调整。`,'n','roster-3-1'],
+   [`There isn't much *headroom* in the P&L, so we need to be careful.`,`损益表里的缓冲不多，所以要小心。`,`headroom 是还有多少空间。P&L 是 profit and loss，即损益表。`,'n','roster-3-2'],
+   [`Let's *stress-test* the roster against a ten percent drop in scripts.`,`我们用「处方量掉一成」来测试这份排班。`,`stress-test 是假设最坏情况，看撑不撑得住，是 MP 常用的思考方式。`,'n','roster-3-3'],
+   [`Where's the *leakage*? Is it stock, wages or write-offs?`,`钱在哪里漏掉？是库存、工资还是报废？`,`leakage 是不知不觉流失的钱。先找漏洞，再谈削减。`,'n','roster-3-4'],
+   [`Let's get more out of what we've got before we add anything.`,`我们先把现有的资源用好，再考虑加东西。`,`sweat the assets 是 MP 常说的，听得懂就好。你自己说，用这句直白的版本。`,'n','roster-3-5'],
+   [`The 60-day dispensing is *squeezing* margin on the high-volume lines.`,`60天配药在压缩高量药品的利润。`,`squeeze 是被外力压缩，像政策、批发价或竞争。用它时别把原因怪到员工身上。`,'n','roster-3-6'],
+   [`It's a *business decision*, not a verdict on anyone's work.`,`这是商业决定，不是对任何人工作的评价。`,`这句话把决定和个人拆开。但它也暗示决定不会因为情绪而改变。`,'f','roster-3-7']]},
   {t:'Handling roster complaints',intro:`排班一公布，总会有人不满。这些句子帮你听完、解释、守住。`,key:`先听，再解释标准，再给一条路线。不要为了安抚对方而临时改决定。`,items:[
-   [`I hear that the roster doesn't suit you. Tell me what's making it hard.`,`我听到这份排班不适合你。告诉我难在哪里。`,`先问再答。很多时候对方只是想被听见。`,'w'],
-   [`I built it around the volume and who's signed off for each bench. Here's how I decided.`,`我是按业务量和每个岗位谁已经通过认证来排的。这是我的考虑。`,`说明标准，对方才知道不是针对个人。signed off 指已经被确认有能力独立做该岗位。`,'n'],
-   [`I can't change this week's roster, and I can look at the next fortnight with you.`,`这周的排班我改不了，但可以跟你一起看后两周。`,`不能改之后马上接可以做的事。`,'f'],
-   [`If you want a swap, find someone who's happy to trade and bring it to me by Wednesday.`,`如果你想换班，请找愿意换的人，周三前告诉我。`,`把换班的责任交还给员工，并给期限，你不用一直当中间人。`,'n'],
-   [`I can't guarantee any particular shift, but I'll always tell you early.`,`我不能保证哪一个班次，但我一定会提早告诉你。`,`保证你做得到的事（提早沟通），不保证做不到的。`,'f'],
-   [`Everyone's roster is built from the same rules. I'd like to show you how.`,`每个人的排班都是用同样的规则排的。我可以带你看一遍。`,`透明度能化解「不公平」的感觉。`,'n'],
-   [`I appreciate you coming to me directly instead of talking around the dispensary.`,`谢谢你直接来找我，而不是在配药台私下议论。`,`奖励直接沟通，是减少八卦最有效的方法。`,'w'],
-   [`I can see you're disappointed, and that's fair. The decision stands.`,`我看得出你很失望，这很正常。决定不变。`,`承认感受，不改决定。`,'f']]},
+   [`I hear that the roster doesn't suit you. Tell me what's making it hard.`,`我听到这份排班不适合你。告诉我难在哪里。`,`先问再答。很多时候对方只是想被听见。`,'w','roster-4-0'],
+   [`I built it around the volume and who's signed off for each bench. Here's how I decided.`,`我是按业务量和每个岗位谁已经通过认证来排的。这是我的考虑。`,`说明标准，对方才知道不是针对个人。signed off 指已经被确认有能力独立做该岗位。`,'n','roster-4-1'],
+   [`This week's roster is locked. Let's look at the next fortnight together.`,`这周的班表已经定了。我们一起看看接下来两周。`,`说「定了」之后，马上接「一起看下一步」，对方有路可走。`,'f','roster-4-2'],
+   [`If you want a swap, find someone who's happy to trade and bring it to me by Wednesday.`,`如果你想换班，请找愿意换的人，周三前告诉我。`,`把换班的责任交还给员工，并给期限，你不用一直当中间人。`,'n','roster-4-3'],
+   [`I can't guarantee any particular shift, but I'll always tell you early.`,`我不能保证哪一个班次，但我一定会提早告诉你。`,`保证你做得到的事（提早沟通），不保证做不到的。`,'f','roster-4-4'],
+   [`Everyone's roster is built from the same rules. I'd like to show you how.`,`每个人的排班都是用同样的规则排的。我可以带你看一遍。`,`透明度能化解「不公平」的感觉。`,'n','roster-4-5'],
+   [`I appreciate you coming to me directly instead of talking around the dispensary.`,`谢谢你直接来找我，而不是在配药台私下议论。`,`奖励直接沟通，是减少八卦最有效的方法。`,'w','roster-4-6'],
+   [`I can see you're disappointed, and that's fair. The decision stands.`,`我看得出你很失望，这很正常。决定不变。`,`承认感受，不改决定。`,'f','roster-4-7']]},
   {t:'Planning ahead',intro:`好的经理比别人早一步看到问题。这些句子让你把预见说出来。`,items:[
-   [`Looking at the next four weeks, we're *stretched* around the school holidays.`,`看接下来四周，学校假期前后我们人手会吃紧。`,`提前说出压力点，团队才会愿意配合。`,'n'],
-   [`I'm building the Christmas roster early so everyone can plan.`,`我提早排圣诞的班表，让大家可以提前安排。`,`提早沟通是对员工最便宜的尊重。`,'w'],
-   [`I need leave requests for December by the end of the month, so I can *protect* cover.`,`我需要在月底前收到十二月的假期申请，这样才能保住人手。`,`给期限，并说出原因。`,'n'],
-   [`Let's lock in the peak weeks first, then fill around them.`,`先把高峰周定下来，再排其他时段。`,`先排最重要的，是 roster 的基本功。`,'n'],
-   [`We'll review the roster every fortnight against actual scripts.`,`我们每两周对照实际处方量检讨一次排班。`,`固定的复盘让调整变成常规，不是突然的决定。`,'n'],
-   [`I'd like two people *cross-skilled* on every bench, so a sick call never leaves us exposed.`,`我希望每个岗位至少有两个人会做，这样有人请病假我们也不会出问题。`,`cross-skilled 是一个人会做多个岗位。exposed 是暴露在风险里。`,'n'],
-   [`If a shift looks thin by Thursday, I'll ask for volunteers before I assign.`,`如果周四看起来某班人手薄，我会先问有没有人自愿，再指派。`,`先问再派，给员工选择权，抵触会小很多。`,'w']]}
+   [`Looking at the next four weeks, we're *stretched* around the school holidays.`,`看接下来四周，学校假期前后我们人手会吃紧。`,`提前说出压力点，团队才会愿意配合。`,'n','roster-5-0'],
+   [`I'm building the Christmas roster early so everyone can plan.`,`我提早排圣诞的班表，让大家可以提前安排。`,`提早沟通是对员工最便宜的尊重。`,'w','roster-5-1'],
+   [`I need leave requests for December by the end of the month, so I can *protect* cover.`,`我需要在月底前收到十二月的假期申请，这样才能保住人手。`,`给期限，并说出原因。`,'n','roster-5-2'],
+   [`Let's lock in the peak weeks first, then fill around them.`,`先把高峰周定下来，再排其他时段。`,`先排最重要的，是 roster 的基本功。`,'n','roster-5-3'],
+   [`We'll review the roster every fortnight against actual scripts.`,`我们每两周对照实际处方量检讨一次排班。`,`固定的复盘让调整变成常规，不是突然的决定。`,'n','roster-5-4'],
+   [`I'd like two people *cross-skilled* on every bench, so a sick call never leaves us exposed.`,`我希望每个岗位至少有两个人会做，这样有人请病假我们也不会出问题。`,`cross-skilled 是一个人会做多个岗位。exposed 是暴露在风险里。`,'n','roster-5-5'],
+   [`If a shift looks thin by Thursday, I'll ask for volunteers before I assign.`,`如果周四看起来某班人手薄，我会先问有没有人自愿，再指派。`,`先问再派，给员工选择权，抵触会小很多。`,'w','roster-5-6']]}
  ]},
 
 {id:'team',no:'IV',name:'The Floor',en:'Talking to your team',
@@ -704,82 +774,98 @@ var ACTS=[
  ],
  groups:[
   {t:'Huddles and priorities',intro:`班前五分钟的话，决定了整个下午的节奏。`,items:[
-   [`Quick huddle. Three priorities today: keep waiting times visible to patients, every script double-checked, and everyone gets their break.`,`简短晨会。今天三个重点：让病人看得见等候时间，每张处方双重核对，每个人都要休息。`,`三个重点刚好记得住。把休息放进去，表示你把团队当人，而不只是人力。`,'n'],
-   [`Here's what *good* looks like today.`,`今天做到什么程度才算好。`,`先定义标准再开始工作，比事后纠正容易得多。`,'n'],
-   [`If you're *stuck*, flag it early. I'd rather hear it at ten than at four.`,`卡住了就早点说。我宁愿十点听到，也不要四点才知道。`,`降低说出问题的成本，问题才会早点浮上来。`,'w'],
-   [`Peak starts at five. Let's *front-load* the prep now so we're not scrambling.`,`五点开始高峰。现在先把准备工作做完，免得到时手忙脚乱。`,`front-load 是把工作提前做。管理的本质之一是提早处理未来的压力。`,'n'],
-   [`Who's *across* the Webster pack run today?`,`今天谁负责 Webster pack 这一批？`,`across 在澳洲职场是「熟悉并负责掌握」，听到这个词，要准备好回答进度。`,'n'],
-   [`Thanks, team. That was a heavy afternoon and you *held the standard*.`,`谢谢大家。今天下午很重，你们仍然守住了标准。`,`held the standard 同时肯定了结果和质量。`,'w']]},
+   [`Quick huddle. Three priorities today: keep waiting times visible to patients, every script double-checked, and everyone gets their break.`,`简短晨会。今天三个重点：让病人看得见等候时间，每张处方双重核对，每个人都要休息。`,`三个重点刚好记得住。把休息放进去，表示你把团队当人，而不只是人力。`,'n','team-0-0'],
+   [`Here's what *good* looks like today.`,`今天做到什么程度才算好。`,`先定义标准再开始工作，比事后纠正容易得多。`,'n','team-0-1'],
+   [`If you're *stuck*, flag it early. I'd rather hear it at ten than at four.`,`卡住了就早点说。我宁愿十点听到，也不要四点才知道。`,`降低说出问题的成本，问题才会早点浮上来。`,'w','team-0-2'],
+   [`Peak starts at five. Let's *front-load* the prep now so we're not scrambling.`,`五点开始高峰。现在先把准备工作做完，免得到时手忙脚乱。`,`front-load 是把工作提前做。管理的本质之一是提早处理未来的压力。`,'n','team-0-3'],
+   [`Who's *across* the Webster pack run today?`,`今天谁负责 Webster pack 这一批？`,`across 在澳洲职场是「熟悉并负责掌握」，听到这个词，要准备好回答进度。`,'n','team-0-4'],
+   [`Thanks, team. That was a heavy afternoon and you *held the standard*.`,`谢谢大家。今天下午很重，你们仍然守住了标准。`,`held the standard 同时肯定了结果和质量。`,'w','team-0-5']]},
   {t:'Delegating and handing over',intro:`授权不是丢工作，而是明确谁拥有结果。`,key:`授权三要素：结果是什么、谁负责、什么时候回报。`,items:[
-   [`I'm going to *hand this over* to you so you *own* it end to end.`,`我把这件事交给你，你全程负责。`,`own 是管理语言里的关键词，表示你要的是结果和责任，不只是执行。`,'n'],
-   [`Can you *take the lead* on the new vaccination workflow? I'll *back you*.`,`新的疫苗接种流程，你来带头好吗？我会支持你。`,`先给信任，再给后盾。两句话缺一不可。`,'w'],
-   [`I'll *loop in* the PIC before we change anything.`,`改动之前，我会先把药剂师主管拉进来。`,`PIC 是 pharmacist in charge。loop in 是把相关的人纳入讨论，避免被惊讶。`,'n'],
-   [`What do you need from me to *get this over the line*?`,`你需要我做什么，才能把这件事完成？`,`问「需要什么」，比问「做好了没」更有效。`,'w'],
-   [`Please *flag* any issues early so we can *course-correct*.`,`有问题请尽早告诉我，我们才来得及调整方向。`,`course-correct 是航行中修正方向，暗示小偏差不可怕。`,'n'],
-   [`You *own the outcome*. How you get there is up to you.`,`结果归你负责，怎么做由你决定。`,`给对方空间，也给对方压力。适合已经有能力的人。`,'f']]},
+   [`I'm going to *hand this over* to you so you *own* it end to end.`,`我把这件事交给你，你全程负责。`,`own 是管理语言里的关键词，表示你要的是结果和责任，不只是执行。`,'n','team-1-0'],
+   [`Can you *take the lead* on the new vaccination workflow? I'll *back you*.`,`新的疫苗接种流程，你来带头好吗？我会支持你。`,`先给信任，再给后盾。两句话缺一不可。`,'w','team-1-1'],
+   [`I'll *loop in* the PIC before we change anything.`,`改动之前，我会先把药剂师主管拉进来。`,`PIC 是 pharmacist in charge。loop in 是把相关的人纳入讨论，避免被惊讶。`,'n','team-1-2'],
+   [`What do you need from me to *get this over the line*?`,`你需要我做什么，才能把这件事完成？`,`问「需要什么」，比问「做好了没」更有效。`,'w','team-1-3'],
+   [`Please *flag* any issues early so we can *course-correct*.`,`有问题请尽早告诉我，我们才来得及调整方向。`,`course-correct 是航行中修正方向，暗示小偏差不可怕。`,'n','team-1-4'],
+   [`You *own the outcome*. How you get there is up to you.`,`结果归你负责，怎么做由你决定。`,`给对方空间，也给对方压力。适合已经有能力的人。`,'f','team-1-5']]},
   {t:'Praise that lands',intro:`表扬越具体，越像真的。笼统的「做得好」几乎没有作用。`,key:`好的表扬 = 具体的行为 + 它带来的影响。`,items:[
-   [`You *raised the standard* on that counselling. The patient understood the new inhaler, and that's exactly what we want.`,`你把那次用药咨询的水平拉高了。病人真的懂了新吸入器，这正是我们想要的。`,`说出行为和结果，对方知道下次要继续做什么。`,'w'],
-   [`I noticed you *took the initiative* with the aged care queries. That *saved us* an hour.`,`我注意到你主动处理了养老院的查询，替我们省了一小时。`,`I noticed 让对方知道有人看见。省了多少时间，让功劳可量度。`,'w'],
-   [`You're *carrying the dispensary* on busy days, and I see it.`,`忙的时候你撑着整个配药台，我看见了。`,`carrying 是承担重担。最后一句「I see it」对勤奋的人很重要。`,'w'],
-   [`That was a *great catch*. Thank you for *speaking up*.`,`那是很好的发现。谢谢你说出来。`,`奖励「说出来」的行为，团队以后更愿意报告问题。`,'w'],
-   [`You've *bedded in* really well. I'm giving you more responsibility on the checking bench.`,`你已经很稳了。我会让你在核对台承担更多责任。`,`bed in 是稳定下来。把表扬变成更大的责任，是最实在的肯定。`,'w'],
-   [`I want to *recognise* what you did today in front of the team.`,`我想在大家面前肯定你今天的表现。`,`公开表扬要先问对方是否愿意。有些人更喜欢私下。`,'w']]},
+   [`That inhaler counselling was excellent. The patient left knowing exactly how to use it.`,`那次吸入器的咨询非常好。病人离开时，清楚知道怎么用。`,`说出行为和结果，对方知道下次要继续做什么。`,'w','team-2-0'],
+   [`I noticed you *took the initiative* with the aged care queries. That *saved us* an hour.`,`我注意到你主动处理了养老院的查询，替我们省了一小时。`,`I noticed 让对方知道有人看见。省了多少时间，让功劳可量度。`,'w','team-2-1'],
+   [`You're *carrying the dispensary* on busy days, and I see it.`,`忙的时候你撑着整个配药台，我看见了。`,`carrying 是承担重担。最后一句「I see it」对勤奋的人很重要。`,'w','team-2-2'],
+   [`That was a *great catch*. Thank you for *speaking up*.`,`那是很好的发现。谢谢你说出来。`,`奖励「说出来」的行为，团队以后更愿意报告问题。`,'w','team-2-3'],
+   [`You've *bedded in* really well. I'm giving you more responsibility on the checking bench.`,`你已经很稳了。我会让你在核对台承担更多责任。`,`bed in 是稳定下来。把表扬变成更大的责任，是最实在的肯定。`,'w','team-2-4'],
+   [`Before we finish, I want everyone to hear what [name] did today.`,`收工前，我想让大家听听 [名字] 今天做了什么。`,`公开、具体地肯定一个人。用 [名字] 代替真实的人名。`,'w','team-2-5']]},
   {t:'Correcting and feedback',intro:`纠正是管理里最难的部分。目标是改变行为，不是赢一场争论。`,key:`先问许可，再描述行为，再说期待。结束时留一个台阶。`,items:[
-   [`Can I give you some feedback? It's about this morning's rush.`,`我可以给你一些反馈吗？是关于今早高峰的事。`,`先问许可，对方的防备会降低。说明主题，让对方心里有底。`,'n'],
-   [`That's *not quite where we need it to be* yet. Here's what I'd like to see.`,`还没到我们需要的水平。我希望看到的是这样。`,`not quite there 是礼貌的批评。后面一定要接具体期待。`,'n'],
-   [`I'd like to see you *take more ownership* of the workflow.`,`我希望你对这个流程多负一点责任。`,`比「你不够主动」更有用，因为它指出方向。`,'n'],
-   [`We've seen a *pattern*, so I want to *support* you with a *refresher*.`,`我们看到一个重复出现的情况，所以想用一次复习来支持你。`,`pattern 表示这不是偶发。refresher 把纠正包装成培训。`,'n'],
-   [`I'm not criticising. I'm telling you because I want you to *succeed here*.`,`我不是在批评，我说这些是因为希望你在这里做得好。`,`动机说清楚，对方比较不会往坏处想。`,'w'],
-   [`What went well? What would you *do differently*?`,`哪里做得好？你下次会怎么做不一样？`,`让对方自己说出来，改变会更持久。`,'w'],
-   [`What I'm hearing is that the script was unclear. Is that fair?`,`我听到的是处方不清楚，我这样理解对吗？`,`先复述对方的话再回应，对方会觉得被听见。`,'w'],
-   [`Let's *reset*. Tomorrow's a fresh start.`,`我们重新来过。明天又是新的一天。`,`谈完之后给一个出口，对方才不会带着情绪上班。`,'w'],
-   [`You always get this wrong.`,`你总是做错。`,`always 和 never 会让对方立刻防御。改成：「Three times this week the labels were missed. Let's look at why.」`,'x'],
-   [`That's not my problem.`,`那不关我的事。`,`管理者永远不能这样说。改成：「Let me find the right person and make sure it's sorted.」`,'x']]},
+   [`Can I give you some feedback? It's about this morning's rush.`,`我可以给你一些反馈吗？是关于今早高峰的事。`,`先问许可，对方的防备会降低。说明主题，让对方心里有底。`,'n','team-3-0'],
+   [`That's *not quite where we need it to be* yet. Here's what I'd like to see.`,`还没到我们需要的水平。我希望看到的是这样。`,`not quite there 是礼貌的批评。后面一定要接具体期待。`,'n','team-3-1'],
+   [`When the queue builds, I'd like you to call it early instead of waiting for me.`,`队伍开始长的时候，我希望你早点说出来，不要等我来叫。`,`比「你不够主动」更有用，因为它指出方向。`,'n','team-3-2'],
+   [`This has happened three times now. Let's go through it together on Thursday.`,`这件事已经发生三次了。我们周四一起走一遍。`,`说出次数，表示这是模式，不是偶发。约一个具体的时间，纠正才真的会发生。`,'n','team-3-3'],
+   [`I'm telling you this because I want you to do well here.`,`我跟你说这个，是因为我希望你在这里做得好。`,`动机说清楚，对方比较不会往坏处想。`,'w','team-3-4'],
+   [`What went well? What would you *do differently*?`,`哪里做得好？你下次会怎么做不一样？`,`让对方自己说出来，改变会更持久。`,'w','team-3-5'],
+   [`What I'm hearing is that the script was unclear. Is that fair?`,`我听到的是处方不清楚，我这样理解对吗？`,`先复述对方的话再回应，对方会觉得被听见。`,'w','team-3-6'],
+   [`Let's *reset*. Tomorrow's a fresh start.`,`我们重新来过。明天又是新的一天。`,`谈完之后给一个出口，对方才不会带着情绪上班。`,'w','team-3-7'],
+   [`You always get this wrong.`,`你总是做错。`,`always 和 never 会让对方立刻防御。改成：「Three times this week the labels were missed. Let's look at why.」`,'x','team-3-8'],
+   [`That's not my problem.`,`那不关我的事。`,`管理者永远不能这样说。改成：「Let me find the right person and make sure it's sorted.」`,'x','team-3-9']]},
   {t:'Mistakes and near misses',intro:`药房最重要的文化：愿意说出错误。管理者的反应决定团队下次会不会说。`,key:`把问题归到系统，不归到个人。要人说真话，先让他们安全。`,items:[
-   [`Let's treat it as a *near miss* and find where the *system* let it through.`,`我们把它当成险些发生的事故，找出系统哪里漏了。`,`near miss 是没有造成伤害的失误。把责任放在系统，是安全文化的起点。`,'n'],
-   [`No one's *in trouble*. I want to understand the *sequence of events*.`,`没有人有麻烦。我想弄清楚事情发生的先后。`,`先让对方放松，才会听到真话。sequence of events 是事故调查的标准说法。`,'w'],
-   [`What *safeguards* do we need so this doesn't *recur*?`,`我们需要什么保护措施，才能避免再发生？`,`从事故走向改进。recur 是再次发生。`,'n'],
-   [`Thank you for *reporting* it straight away. That's exactly what we want.`,`谢谢你马上报告。这正是我们要的。`,`奖励报告的人，比惩罚犯错的人更能防止下一次。`,'w'],
-   [`I'll *escalate* this to the PIC and *document* it in the incident log.`,`我会上报给药剂师主管，并记录在事故记录里。`,`escalate 是往上报，document 是留纪录。两件事缺一不可。`,'n'],
-   [`We'll *close the loop* with the patient today.`,`我们今天会跟病人把这件事交代清楚。`,`close the loop 是让每件事有头有尾，对相关的人都有回应。`,'n'],
-   [`*Slow down to speed up.* If you're unsure, stop and check.`,`慢下来才会更快。不确定就停下来核对。`,`把「慢」重新定义为效率，忙的时候特别有用。`,'f'],
-   [`Accuracy is *non-negotiable*. Speed is something we *build*.`,`准确度没有商量。速度是可以慢慢练出来的。`,`先说不能让步的，再说可以练习的。新人听了会安心。`,'f']]},
-  {t:'Coaching interns and new starters',intro:`带新人的语言，要同时给空间和保护。`,items:[
-   [`Let's *shadow* first, then *supervise*, then *step back*.`,`先让你跟着看，再由我监督你做，最后我退后。`,`三阶段让新人清楚自己在哪里、接下来会怎样。`,'n'],
-   [`I'll *sign off* on your checks until you're *comfortable* on your own.`,`在你能独立之前，我会替你的核对签字确认。`,`sign off 是最后确认。说「直到你自己觉得稳」，把标准交给对方的感受。`,'w'],
-   [`We'll *ramp* you up gradually: dispensing first, then counselling.`,`我们会让你逐步上手：先配药，再做咨询。`,`ramp 表示有节奏，新人不会觉得被丢进深水区。`,'n'],
-   [`Talk me through your *thinking* before you act.`,`行动之前，把你的思路讲给我听。`,`比「你确定吗」更好，因为它训练判断力，而不是怀疑。`,'n'],
-   [`There's no bad question. There's only an *unchecked assumption*.`,`没有愚蠢的问题，只有没核对的假设。`,`鼓励发问，同时提醒新人在药房里假设是最危险的。`,'w'],
-   [`Give the new system a few weeks to *bed in* before we judge it.`,`新系统先给几周时间稳定下来，再来评价。`,`bed in 提醒大家不要太早下结论。`,'w']]},
+   [`Let's treat it as a *near miss* and find where the *system* let it through.`,`我们把它当成险些发生的事故，找出系统哪里漏了。`,`near miss 是没有造成伤害的失误。把责任放在系统，是安全文化的起点。`,'n','team-4-0'],
+   [`No one's *in trouble*. I want to understand the *sequence of events*.`,`没有人有麻烦。我想弄清楚事情发生的先后。`,`先让对方放松，才会听到真话。sequence of events 是事故调查的标准说法。`,'w','team-4-1'],
+   [`What *safeguards* do we need so this doesn't *recur*?`,`我们需要什么保护措施，才能避免再发生？`,`从事故走向改进。recur 是再次发生。`,'n','team-4-2'],
+   [`Thank you for *reporting* it straight away. That's exactly what we want.`,`谢谢你马上报告。这正是我们要的。`,`奖励报告的人，比惩罚犯错的人更能防止下一次。`,'w','team-4-3'],
+   [`I'll *escalate* this to the PIC and *document* it in the incident log.`,`我会上报给药剂师主管，并记录在事故记录里。`,`escalate 是往上报，document 是留纪录。两件事缺一不可。`,'n','team-4-4'],
+   [`We'll *close the loop* with the patient today.`,`我们今天会跟病人把这件事交代清楚。`,`close the loop 是让每件事有头有尾，对相关的人都有回应。`,'n','team-4-5'],
+   [`*Slow down to speed up.* If you're unsure, stop and check.`,`慢下来才会更快。不确定就停下来核对。`,`把「慢」重新定义为效率，忙的时候特别有用。`,'f','team-4-6'],
+   [`Accuracy is *non-negotiable*. Speed is something we *build*.`,`准确度没有商量。速度是可以慢慢练出来的。`,`先说不能让步的，再说可以练习的。新人听了会安心。`,'f','team-4-7']]},
+  {t:'Coaching and supervising interns',intro:`带新人和实习生的语言，要同时给空间和保护。做督导药剂师（preceptor）时，目标是陪他从「被检查」走到「自己检查自己」。`,key:`多用问题，少给答案；先具体肯定，再只给一个下一步；出错时谈「发生了什么」，不谈「是谁」。`,items:[
+   [`Let's *shadow* first, then *supervise*, then *step back*.`,`先让你跟着看，再由我监督你做，最后我退后。`,`三阶段让新人清楚自己在哪里、接下来会怎样。`,'n','team-5-0'],
+   [`I'll *sign off* on your checks until you're *comfortable* on your own.`,`在你能独立之前，我会替你的核对签字确认。`,`sign off 是最后确认。说「直到你自己觉得稳」，把标准交给对方的感受。`,'w','team-5-1'],
+   [`We'll *ramp* you up gradually: dispensing first, then counselling.`,`我们会让你逐步上手：先配药，再做咨询。`,`ramp 表示有节奏，新人不会觉得被丢进深水区。`,'n','team-5-2'],
+   [`There's no bad question. There's only an *unchecked assumption*.`,`没有愚蠢的问题，只有没核对的假设。`,`鼓励发问，同时提醒新人在药房里假设是最危险的。`,'w','team-5-4'],
+   [`Give the new system a few weeks to *bed in* before we judge it.`,`新系统先给几周时间稳定下来，再来评价。`,`bed in 提醒大家不要太早下结论。`,'w','team-5-5'],
+   [`Let's look at your *ITP* together. Which *competencies* do you want to sign off this month?`,`我们一起看你的 ITP 进度。这个月你想完成哪几项能力评核？`,`ITP 是 Intern Training Program。让实习生自己选目标，他会更有主人翁感，你也不用一直催。`,'n','team-10-0'],
+   [`Before you hand that out, what's your *final check*?`,`交给病人之前，你最后会检查什么？`,`用问题代替直接指出错误。目标是训练他的自查习惯，而不是让他依赖你。`,'n','team-10-1'],
+   [`You handled that well. Next time, try *checking understanding* at the end: "How will you take it at home?"`,`刚才处理得很好。下次在最后试试确认病人理解：「你回家会怎么吃？」`,`先具体肯定，再只给一个改进。teach-back 是让病人自己说一次，比问 Do you understand 有效得多。`,'w','team-10-2'],
+   [`I'm going to *stay out of* this one. I'm right here if you need me.`,`这次我不插手，但我就在旁边，需要就叫我。`,`给独立的空间，同时给安全网。实习生最需要的，就是知道自己不是一个人。`,'w','team-10-3'],
+   [`Let's look at *what* happened, not *who*. Where could the system have caught it?`,`我们看看发生了什么，而不是谁的错。流程上哪里本来可以拦住它？`,`实习生出错时，最容易的反应是自责或隐瞒。谈流程，他下次才敢说出来。`,'f','team-10-4'],
+   [`You're *on track* for registration. The one gap I'd focus on is *calling prescribers*.`,`你的进度在注册的轨道上。我建议你专注的一个差距是：打电话给医生。`,`给清楚的位置，再给一个最重要的差距。一次给五个改进点，等于一个都没给。`,'n','team-10-5'],
+   [`What's one thing you'd like me to *do differently* as your supervisor?`,`作为你的督导，你希望我有什么可以做得不一样？`,`双向反馈。你先示范接受意见，他才学会接受你的意见。`,'w','team-10-6'],
+   [`Just watch me and do what I do.`,`你看着我，照我做就好。`,`只模仿不会建立判断力。改成：「Watch this one, then tell me what you noticed and why I did it.」`,'x','team-10-7']]},
   {t:'One-to-ones and check-ins',intro:`一对一谈话是最便宜的管理工具。`,items:[
-   [`How are you *travelling* at the moment? Workload, team, anything in the way?`,`你最近怎么样？工作量、团队，有什么阻碍吗？`,`travelling 是澳洲口语，意思是「你最近过得如何」。分三个小方向，比一句 how are you 更容易引出真话。`,'w'],
-   [`I want to *check in* before it becomes a thing.`,`我想在事情变大之前先问一下。`,`早问比晚问好。a thing 在这里指「一个问题」。`,'w'],
-   [`What's *getting in your way*?`,`有什么在阻碍你？`,`把对方的困难变成管理者要去解决的障碍。`,'w'],
-   [`What do you need from me this fortnight?`,`接下来两周，你需要我做什么？`,`fortnight 是两周。给了时间范围，答案才具体。`,'n'],
-   [`Where do you want to be in twelve months, and how can I *help you get there*?`,`十二个月后你希望在哪里？我怎样帮你到那里？`,`这是留住好员工最有效的一句话。`,'w']]},
+   [`How are you *travelling* at the moment? Workload, team, anything in the way?`,`你最近怎么样？工作量、团队，有什么阻碍吗？`,`travelling 是澳洲口语，意思是「你最近过得如何」。分三个小方向，比一句 how are you 更容易引出真话。`,'w','team-6-0'],
+   [`I want to *check in* before it becomes a thing.`,`我想在事情变大之前先问一下。`,`早问比晚问好。a thing 在这里指「一个问题」。`,'w','team-6-1'],
+   [`What's *getting in your way*?`,`有什么在阻碍你？`,`把对方的困难变成管理者要去解决的障碍。`,'w','team-6-2'],
+   [`What do you need from me this fortnight?`,`接下来两周，你需要我做什么？`,`fortnight 是两周。给了时间范围，答案才具体。`,'n','team-6-3'],
+   [`Where do you want to be in twelve months, and how can I *help you get there*?`,`十二个月后你希望在哪里？我怎样帮你到那里？`,`这是留住好员工最有效的一句话。`,'w','team-6-4']]},
   {t:'Setting expectations on day one',intro:`第一天的话，会决定一个人接下来半年的状态。`,key:`先说你期待什么，再说他们可以期待你什么。双向的承诺，才是真正的期待。`,items:[
-   [`Welcome. Here's what I expect, and here's what you can expect from me.`,`欢迎。这是我的期待，也是你可以从我这里得到的。`,`双向承诺，新人会觉得被尊重。`,'w'],
-   [`The three things I care about most are accuracy, kindness and honesty.`,`我最在乎的三件事是准确、善意和诚实。`,`三件事刚好记得住。药房的底线就在这三个词里。`,'n'],
-   [`If you make a mistake, tell me straight away. That one thing will protect you.`,`如果你出错，马上告诉我。这一点会保护你。`,`鼓励报告的文化，要从第一天开始建立。`,'w'],
-   [`Ask me anything. I'd rather answer a hundred questions than fix one avoidable error.`,`什么都可以问。我宁愿回答一百个问题，也不要补救一个本可以避免的错误。`,`对新人，这句话比任何培训手册都有用。`,'w'],
-   [`Your first month is about learning the rhythm, not speed.`,`你的第一个月是学习节奏，不是追求速度。`,`降低压力，反而让新人学得更快。`,'w'],
-   [`I'll check in with you at the end of every shift this week.`,`这周每个班结束时我都会跟你确认一下。`,`有固定的检查点，新人不会觉得被丢下。`,'w'],
-   [`Here's who to go to for what.`,`这是遇到什么问题该找谁。`,`清楚的路线图，减少新人乱撞。`,'n']]},
+   [`Welcome. Here's what I expect, and here's what you can expect from me.`,`欢迎。这是我的期待，也是你可以从我这里得到的。`,`双向承诺，新人会觉得被尊重。`,'w','team-7-0'],
+   [`The three things I care about most are accuracy, kindness and honesty.`,`我最在乎的三件事是准确、善意和诚实。`,`三件事刚好记得住。药房的底线就在这三个词里。`,'n','team-7-1'],
+   [`If you make a mistake, tell me straight away. That one thing will protect you.`,`如果你出错，马上告诉我。这一点会保护你。`,`鼓励报告的文化，要从第一天开始建立。`,'w','team-7-2'],
+   [`Ask me anything. I'd rather answer a hundred questions than fix one avoidable error.`,`什么都可以问。我宁愿回答一百个问题，也不要补救一个本可以避免的错误。`,`对新人，这句话比任何培训手册都有用。`,'w','team-7-3'],
+   [`Your first month is about learning the rhythm, not speed.`,`你的第一个月是学习节奏，不是追求速度。`,`降低压力，反而让新人学得更快。`,'w','team-7-4'],
+   [`I'll check in with you at the end of every shift this week.`,`这周每个班结束时我都会跟你确认一下。`,`有固定的检查点，新人不会觉得被丢下。`,'w','team-7-5'],
+   [`Here's who to go to for what.`,`这是遇到什么问题该找谁。`,`清楚的路线图，减少新人乱撞。`,'n','team-7-6']]},
   {t:'Motivating through a heavy week',intro:`大家都累的时候，管理者的话比平时更有分量。`,items:[
-   [`I know this week has been relentless. I see the work you're putting in.`,`我知道这周很累人。我看到你们的付出。`,`先承认，再鼓励。「I see」对勤奋的人很重要。`,'w'],
-   [`We've got through harder weeks than this, and we'll get through this one.`,`我们撑过比这更难的周，这一周也会过去。`,`提醒团队有能力，比喊口号有效。`,'w'],
-   [`Pace yourselves. Take your breaks, because I need you sharp at four.`,`掌握节奏。好好休息，因为四点我需要你们保持敏锐。`,`把休息说成工作需要，大家比较愿意去休息。`,'w'],
-   [`Let's focus on the next hour, not the whole day.`,`我们只专注下一个小时，不看整天。`,`把大压力切成小段，是最实用的减压方法。`,'w'],
-   [`If anyone needs a minute, tell me and I'll cover.`,`如果谁需要缓一下，告诉我，我来顶。`,`领导者亲自顶班，团队会记得。`,'w'],
-   [`Thank you for staying calm when the queue was out the door.`,`谢谢你们在队伍排到门外的时候保持冷静。`,`具体到行为，表扬才真实。`,'w']]},
+   [`I know this week has been relentless. I see the work you're putting in.`,`我知道这周很累人。我看到你们的付出。`,`先承认，再鼓励。「I see」对勤奋的人很重要。`,'w','team-8-0'],
+   [`We've got through harder weeks than this, and we'll get through this one.`,`我们撑过比这更难的周，这一周也会过去。`,`提醒团队有能力，比喊口号有效。`,'w','team-8-1'],
+   [`Pace yourselves. Take your breaks, because I need you sharp at four.`,`掌握节奏。好好休息，因为四点我需要你们保持敏锐。`,`把休息说成工作需要，大家比较愿意去休息。`,'w','team-8-2'],
+   [`Let's focus on the next hour, not the whole day.`,`我们只专注下一个小时，不看整天。`,`把大压力切成小段，是最实用的减压方法。`,'w','team-8-3'],
+   [`If anyone needs a minute, tell me and I'll cover.`,`如果谁需要缓一下，告诉我，我来顶。`,`领导者亲自顶班，团队会记得。`,'w','team-8-4'],
+   [`Thank you for staying calm when the queue was out the door.`,`谢谢你们在队伍排到门外的时候保持冷静。`,`具体到行为，表扬才真实。`,'w','team-8-5']]},
   {t:'Delivering bad news',intro:`坏消息说得好，信任会留下来。说得不好，团队会开始猜。`,key:`结构：先说你要说坏消息，再说发生什么、什么不变、接下来怎样，最后给问题的空间。`,items:[
-   [`I've got some news, and I want you to hear it from me first.`,`我有些消息，我希望你先从我这里听到。`,`让对方知道你尊重他们。`,'w'],
-   [`I'm going to be straight with you.`,`我直接跟你说。`,`预告直接，对方会收起戒备。`,'n'],
-   [`Here's what's changing, here's what isn't, and here's what happens next.`,`这是会变的，这是不会变的，接下来会这样。`,`三段式结构，最容易被听懂。`,'n'],
-   [`I know that's disappointing, and I'm not going to pretend it isn't.`,`我知道这让人失望，我不会假装不是。`,`诚实地承认感受，比安慰更能建立信任。`,'w'],
-   [`I don't have all the answers yet. I'll update you by Thursday.`,`我还没有所有答案。周四前给你更新。`,`承认未知，同时给时间。`,'n'],
-   [`What questions do you have?`,`你有什么问题？`,`比 Do you have any questions 更自然，邀请对方开口。`,'n'],
-   [`Take the time you need. My door is open.`,`需要多久你就花多久。我随时欢迎你来找我。`,`给空间，也留下一个入口。`,'w']]}
+   [`I've got some news, and I want you to hear it from me first.`,`我有些消息，我希望你先从我这里听到。`,`让对方知道你尊重他们。`,'w','team-9-0'],
+   [`I'm going to be straight with you.`,`我直接跟你说。`,`预告直接，对方会收起戒备。`,'n','team-9-1'],
+   [`Here's what's changing, here's what isn't, and here's what happens next.`,`这是会变的，这是不会变的，接下来会这样。`,`三段式结构，最容易被听懂。`,'n','team-9-2'],
+   [`I know that's disappointing, and I'm not going to pretend it isn't.`,`我知道这让人失望，我不会假装不是。`,`诚实地承认感受，比安慰更能建立信任。`,'w','team-9-3'],
+   [`I don't have all the answers yet. I'll update you by Thursday.`,`我还没有所有答案。周四前给你更新。`,`承认未知，同时给时间。`,'n','team-9-4'],
+   [`What questions do you have?`,`你有什么问题？`,`比 Do you have any questions 更自然，邀请对方开口。`,'n','team-9-5'],
+   [`Take the time you need. My door is open.`,`需要多久你就花多久。我随时欢迎你来找我。`,`给空间，也留下一个入口。`,'w','team-9-6']]},
+  {t:'Running the rush',intro:`高峰时没有时间讲道理。短句、名字在前、一次一个任务，这是带人的节奏。`,key:`公式：名字，任务，期限。最多八个字。其余的话，等高峰过了再说。`,items:[
+   [`[Name], front counter please.`,`[名字]，请去前台。`,`名字在前，被叫的人才会抬头。一句话，只有一个任务。`,'n','team-rush-0'],
+   [`I'll take the final check. Keep the labels coming.`,`最后核对我来。你们继续出标签。`,`把最关键的一环（最后核对）拿在自己手上，团队才敢加速。`,'f','team-rush-1'],
+   [`Stop. Check that one again with me.`,`停一下。跟我一起再核对这一张。`,`高峰时「停」要短、要清楚。加上「with me」，对方不会觉得被抓到。`,'f','team-rush-2'],
+   [`We're twenty minutes behind. Tell every patient the real time.`,`我们落后二十分钟。请把真实的等候时间告诉每位病人。`,`诚实的时间比「很快」更能让病人放松，也保护团队不被一直追问。`,'f','team-rush-3'],
+   [`[Name], you're on labelling. [Name], bagging.`,`[名字]，你负责贴标签。[名字]，你负责装袋。`,`高峰先分工：一个人一件事。不要说「大家一起」，因为没有人会觉得是自己的事。`,'n','team-rush-4'],
+   [`Good. Keep that pace.`,`很好。保持这个节奏。`,`高峰时的肯定要短。点出「节奏」，对方就知道做对了什么。`,'w','team-rush-5'],
+   [`Take two minutes. Water, then back in.`,`休息两分钟。喝点水，再回来。`,`高峰中给两分钟，比撑到崩溃更快。你自己也要休息，团队在看你。`,'w','team-rush-6'],
+   [`Hurry up, we're way behind!`,`快一点，我们落后很多！`,`催促会让手变快、核对变慢，是最危险的组合。改成：「[Name], labels first. I'll take the check.」`,'x','team-rush-7']]}
  ]},
 
 {id:'firm',no:'V',name:'Standing Firm',en:'Holding the line, calmly',
@@ -799,52 +885,61 @@ var ACTS=[
  ],
  groups:[
   {t:'Saying no, clearly and kindly',intro:`好的「不」有三个部分：听见、坚定、给路。`,items:[
-   [`I hear you, and the answer is still no. Here's why.`,`我听到了，答案还是不行。原因是这样。`,`前半句给尊重，后半句给清楚。`,'f'],
-   [`I can't approve that, and I want to be clear about it so you can plan.`,`这个我不能批准。我想说清楚，让你可以安排。`,`把「说清楚」描述成对对方的体贴。`,'f'],
-   [`That's not something I can *change*. Here's what I *can* do.`,`这个我改不了。我能做到的是这些。`,`「改不了」之后立刻接「能做到」，对方有路可走。`,'f'],
-   [`I understand why you're asking. The *decision stands*.`,`我明白你为什么问。决定不变。`,`decision stands 是正式而冷静的说法，适合重复使用。`,'f'],
-   [`No, and I'd rather give you a straight answer than a *maybe*.`,`不行。我宁愿给你一个直接的答案，也不要给你「也许」。`,`给「也许」会让人抱希望，之后落空更伤信任。`,'f'],
-   [`It's *not negotiable*.`,`这件事没有商量。`,`只留给安全和合规这类真正不能让步的事。用多了，就失去分量。`,'f'],
-   [`I'm going to *hold the line* on this one.`,`这件事我会守住底线。`,`hold the line 是管理者对自己立场的宣告。`,'f'],
-   [`We can *revisit* it in the new year if the numbers change.`,`如果数字有变化，新年再回头看。`,`这是软拒绝。只有在你真的会重新评估时才说，不要拿来拖延。`,'w']]},
+   [`I hear you, and the answer is still no. Here's why.`,`我听到了，答案还是不行。原因是这样。`,`前半句给尊重，后半句给清楚。`,'f','firm-0-0'],
+   [`I can't approve that. I'm telling you now so you can plan around it.`,`这个我不能批准。我现在就告诉你，让你可以提前安排。`,`把「说清楚」描述成对对方的体贴。`,'f','firm-0-1'],
+   [`That's not something I can *change*. Here's what I *can* do.`,`这个我改不了。我能做到的是这些。`,`「改不了」之后立刻接「能做到」，对方有路可走。`,'f','firm-0-2'],
+   [`I understand why you're asking. The *decision stands*.`,`我明白你为什么问。决定不变。`,`decision stands 是正式而冷静的说法，适合重复使用。`,'f','firm-0-3'],
+   [`No, and I'd rather give you a straight answer than a *maybe*.`,`不行。我宁愿给你一个直接的答案，也不要给你「也许」。`,`给「也许」会让人抱希望，之后落空更伤信任。`,'f','firm-0-4'],
+   [`This one isn't up for discussion. The check stays.`,`这一件没有商量。核对不会取消。`,`「not negotiable」像谈判语言，会让对方想反驳。把具体不变的东西说出来，更稳。`,'f','firm-0-5'],
+   [`I'm going to *hold the line* on this one.`,`这件事我会守住底线。`,`hold the line 是管理者对自己立场的宣告。`,'f','firm-0-6'],
+   [`We can *revisit* it in the new year if the numbers change.`,`如果数字有变化，新年再回头看。`,`这是软拒绝。只有在你真的会重新评估时才说，不要拿来拖延。`,'w','firm-0-7']]},
   {t:'Repeating without escalating',intro:`对方一直推时，不需要提高声音，也不需要换新理由。`,key:`重复同一句话，语气越来越慢，比换十种说法更有效。这个技巧叫 broken record。`,items:[
-   [`I understand. And the answer is still the same.`,`我明白。答案还是一样。`,`用「and」连接，而不是「but」，语气会更平。`,'f'],
-   [`I hear that. My answer hasn't changed.`,`我听到了。我的答案没变。`,`简短、平稳，不带情绪。`,'f'],
-   [`I can see this is frustrating. The roster stays as published.`,`我看得出这让你不高兴。排班维持原样。`,`先承认情绪，再重申事实。`,'f'],
-   [`We're going *round in circles*, so let's *park it* and talk on Thursday.`,`我们一直在绕圈，先放一放，周四再谈。`,`park it 是把话题暂时停下。给一个具体的时间，对方不会觉得被打发。`,'n'],
-   [`I've heard you, I've made my decision, and I'm not going to debate it further today.`,`我听过了，决定也做了，今天不再继续争论。`,`三个短句，一个比一个坚定。适合对话已经没有进展时。`,'f']]},
+   [`I understand. And the answer is still the same.`,`我明白。答案还是一样。`,`用「And」开头比「But」柔和，因为它没有推翻对方刚才的感受。只要不是每句都这样说就行。`,'f','firm-1-0'],
+   [`I hear that. My answer hasn't changed.`,`我听到了。我的答案没变。`,`简短、平稳，不带情绪。`,'f','firm-1-1'],
+   [`I can see this is frustrating. The roster stays as published.`,`我看得出这让你不高兴。排班维持原样。`,`先承认情绪，再重申事实。`,'f','firm-1-2'],
+   [`We're going *round in circles*, so let's *park it* and talk on Thursday.`,`我们一直在绕圈，先放一放，周四再谈。`,`park it 是把话题暂时停下。给一个具体的时间，对方不会觉得被打发。`,'n','firm-1-3'],
+   [`I've heard you, I've made my decision, and I'm not going to debate it further today.`,`我听过了，决定也做了，今天不再继续争论。`,`三个短句，一个比一个坚定。适合对话已经没有进展时。`,'f','firm-1-4']]},
   {t:'Safety and standards you don\'t trade',intro:`药房里有些事没有灰色地带。管理者要把这些话说得毫不含糊，而且说得平静。`,key:`越是不能让步的事，语气越要平稳。大声反而显得没有把握。`,items:[
-   [`Patient safety is *not a trade-off*.`,`病人安全不是拿来交换的东西。`,`短句，没有形容词，没有商量空间。`,'f'],
-   [`We don't *cut corners* on checks. Not on a busy day, not on a quiet one.`,`我们不在核对上偷工减料。忙的时候不行，闲的时候也不行。`,`cut corners 是走捷径。「忙的时候也不行」封住最常见的借口。`,'f'],
-   [`If it's not checked, it *doesn't go out*.`,`没核对过的，就不能发出去。`,`一条规则，一句话。`,'f'],
-   [`I'd rather we *miss a target* than *miss a check*.`,`我宁愿错过目标，也不要错过核对。`,`让团队知道你的优先顺序，他们就不需要猜。`,'f'],
-   [`I'm *not comfortable* with that, and I'm going to *stop* it here.`,`我对这样做不放心，我要在这里停下。`,`not comfortable 是管理者最有力的软性词，意思是「我在拒绝」。`,'f'],
-   [`That *doesn't meet our standard*. Let's *redo it properly*.`,`这个没有达到我们的标准。我们重做一遍。`,`说标准，不说人。`,'f'],
-   [`If you're unsure, *stop and ask*. You will never be *in trouble* for asking.`,`不确定就停下来问。问问题绝不会让你有麻烦。`,`保护「问」的行为，是安全文化的核心。`,'w']]},
+   [`Patient safety is *not a trade-off*.`,`病人安全不是拿来交换的东西。`,`短句，没有形容词，没有商量空间。`,'f','firm-2-0'],
+   [`We don't *cut corners* on checks. Not on a busy day, not on a quiet one.`,`我们不在核对上偷工减料。忙的时候不行，闲的时候也不行。`,`cut corners 是走捷径。「忙的时候也不行」封住最常见的借口。`,'f','firm-2-1'],
+   [`If it's not checked, it *doesn't go out*.`,`没核对过的，就不能发出去。`,`一条规则，一句话。`,'f','firm-2-2'],
+   [`I'd rather we *miss a target* than *miss a check*.`,`我宁愿错过目标，也不要错过核对。`,`让团队知道你的优先顺序，他们就不需要猜。`,'f','firm-2-3'],
+   [`I'm *not comfortable* with that, and I'm going to *stop* it here.`,`我对这样做不放心，我要在这里停下。`,`not comfortable 是管理者最有力的软性词，意思是「我在拒绝」。`,'f','firm-2-4'],
+   [`That *doesn't meet our standard*. Let's *redo it properly*.`,`这个没有达到我们的标准。我们重做一遍。`,`说标准，不说人。`,'f','firm-2-5'],
+   [`If you're unsure, *stop and ask*. You will never be *in trouble* for asking.`,`不确定就停下来问。问问题绝不会让你有麻烦。`,`保护「问」的行为，是安全文化的核心。`,'w','firm-2-6']]},
   {t:'When staff push back',intro:`被员工反驳是正常的。关键是区分「想法」和「底线」。`,items:[
-   [`Can you help me *understand* your concern?`,`你可以帮我理解你的顾虑吗？`,`先问再答，对方会觉得自己被认真对待。`,'w'],
-   [`I'm *open to* a better way. I'm *not open to* skipping the check.`,`我愿意听更好的做法，但我不接受跳过核对。`,`同时表示开放和坚定。让对方知道哪里可以谈，哪里不行。`,'f'],
-   [`You've *raised a fair point*. I'll *take it away* and come back to you by Friday.`,`你提的有道理，我先带回去想，周五前给你答复。`,`take it away 是带走去处理。承认对方，同时不急着当场决定。`,'n'],
-   [`Disagree with me *in the room*, then let's *commit together*.`,`有意见请在会议上说，说完我们一起执行。`,`disagree and commit 是管理层常用的原则。`,'f'],
-   [`I'm not asking you to *like* it. I'm asking you to do it *well*.`,`我不要求你喜欢，我要求你做好。`,`比较硬，只在对方已经清楚决定、仍然抱怨时使用。`,'f'],
-   [`Let's *take the heat out of this* and come back in ten minutes.`,`我们先降一降温，十分钟后再谈。`,`take the heat out 是让情绪降下来。冷静期不是逃避，是策略。`,'w']]},
+   [`Can you help me *understand* your concern?`,`你可以帮我理解你的顾虑吗？`,`先问再答，对方会觉得自己被认真对待。`,'w','firm-3-0'],
+   [`I'm *open to* a better way. I'm *not open to* skipping the check.`,`我愿意听更好的做法，但我不接受跳过核对。`,`同时表示开放和坚定。让对方知道哪里可以谈，哪里不行。`,'f','firm-3-1'],
+   [`You've *raised a fair point*. I'll *take it away* and come back to you by Friday.`,`你提的有道理，我先带回去想，周五前给你答复。`,`take it away 是带走去处理。承认对方，同时不急着当场决定。`,'n','firm-3-2'],
+   [`Disagree with me *in the room*, then let's *commit together*.`,`有意见请在会议上说，说完我们一起执行。`,`disagree and commit 是管理层常用的原则。`,'f','firm-3-3'],
+   [`I'm not asking you to *like* it. I'm asking you to do it *well*.`,`我不要求你喜欢，我要求你做好。`,`比较硬，只在对方已经清楚决定、仍然抱怨时使用。`,'f','firm-3-4'],
+   [`Let's *take the heat out of this* and come back in ten minutes.`,`我们先降一降温，十分钟后再谈。`,`take the heat out 是让情绪降下来。冷静期不是逃避，是策略。`,'w','firm-3-5']]},
   {t:'Attendance and performance',intro:`这类对话需要事实、期待和后果，三者都要平稳。`,key:`先描述事实，问原因，重申期待，表示愿意帮忙，最后说清楚下一步。`,items:[
-   [`I want to talk about the last three *late starts*. Can we *walk through* what's happening?`,`我想谈谈最近三次迟到。我们一起看看发生了什么好吗？`,`说出具体次数，对方无法含糊带过。walk through 是邀请，不是审问。`,'n'],
-   [`The *expectation* is that you're on the floor at start time. That *hasn't changed*.`,`期待是你准时在岗位上。这一点没有变。`,`重申期待，不带情绪。`,'f'],
-   [`What do you need to *make that work*?`,`你需要什么才能做到？`,`把问题交还给对方，同时表示愿意帮忙。`,'w'],
-   [`If it *continues*, I'll need to *take it further*. I'd *rather not*, so let's fix it now.`,`如果持续，我就必须往上处理。我不想这样，所以现在就解决。`,`说明后果，并表达你的偏好。`,'f'],
-   [`I'm *documenting* today's conversation so we're both *clear* on what we agreed.`,`我会记录今天的谈话，让我们双方对约定都很清楚。`,`说「我们都清楚」比「我要留证据」温和，但作用相同。`,'n'],
-   [`Don't be so sensitive.`,`别那么敏感。`,`否定对方的感受会让问题更糟。改成：「I can see this landed hard. Tell me how it came across.」`,'x'],
-   [`Because I said so.`,`因为我这样说。`,`这句话放弃了解释，也放弃了尊重。改成：「Here's the reason. If you disagree, tell me why.」`,'x']]},
+   [`I want to talk about the last three *late starts*. Can we *walk through* what's happening?`,`我想谈谈最近三次迟到。我们一起看看发生了什么好吗？`,`说出具体次数，对方无法含糊带过。walk through 是邀请，不是审问。`,'n','firm-4-0'],
+   [`The *expectation* is that you're on the floor at start time. That *hasn't changed*.`,`期待是你准时在岗位上。这一点没有变。`,`重申期待，不带情绪。`,'f','firm-4-1'],
+   [`What do you need to *make that work*?`,`你需要什么才能做到？`,`把问题交还给对方，同时表示愿意帮忙。`,'w','firm-4-2'],
+   [`If it *continues*, I'll need to *take it further*. I'd *rather not*, so let's fix it now.`,`如果持续，我就必须往上处理。我不想这样，所以现在就解决。`,`说明后果，并表达你的偏好。`,'f','firm-4-3'],
+   [`I'm *documenting* today's conversation so we're both *clear* on what we agreed.`,`我会记录今天的谈话，让我们双方对约定都很清楚。`,`说「我们都清楚」比「我要留证据」温和，但作用相同。`,'n','firm-4-4'],
+   [`Don't be so sensitive.`,`别那么敏感。`,`否定对方的感受会让问题更糟。改成：「I can see this landed hard. Tell me how it came across.」`,'x','firm-4-5'],
+   [`Because I said so.`,`因为我这样说。`,`这句话放弃了解释，也放弃了尊重。改成：「Here's the reason. If you disagree, tell me why.」`,'x','firm-4-6']]},
   {t:'Conflict between staff',intro:`两个员工起冲突时，你的第一个反应决定了团队文化。不站队，听两边，回到事实。`,key:`你不需要他们成为朋友。你需要他们能一起好好工作。`,items:[
-   [`I'm not going to take sides. I'd like to hear from both of you.`,`我不会站在任何一边。我想听你们两位说。`,`先表明中立，双方才愿意讲真话。`,'n'],
-   [`Let's talk about what happened, not who's to blame.`,`我们谈发生了什么，不谈谁的错。`,`把焦点放在事件，而不是人。`,'n'],
-   [`I need you to be professional with each other, even when you disagree.`,`我需要你们互相专业，即使意见不同。`,`清楚的期待，不带情绪。`,'f'],
-   [`Gossip stops here. If you have a concern about someone, bring it to me.`,`八卦到此为止。如果你对某人有意见，直接来找我。`,`给出一条正确的渠道，同时堵住错误的渠道。`,'f'],
-   [`I've heard two versions. Let's put them side by side.`,`我听到了两个版本。我们把它们并排看。`,`不必判断谁对，先找出差异在哪里。`,'n'],
-   [`You don't have to be friends. You do have to work well together.`,`你们不必成为朋友，但必须能好好合作。`,`降低期待，同时守住底线。`,'f'],
-   [`What would a good outcome look like for each of you?`,`对你们每个人来说，什么样的结果算好？`,`让双方想想自己真正要什么。`,'w'],
-   [`I'll check in with you both next week to see how it's going.`,`下周我会再找你们两位，看看进展。`,`有复盘，问题才不会沉下去。`,'n']]}
+   [`I'm not going to take sides. I'd like to hear from both of you.`,`我不会站在任何一边。我想听你们两位说。`,`先表明中立，双方才愿意讲真话。`,'n','firm-5-0'],
+   [`Let's talk about what happened, not who's to blame.`,`我们谈发生了什么，不谈谁的错。`,`把焦点放在事件，而不是人。`,'n','firm-5-1'],
+   [`I need you to be professional with each other, even when you disagree.`,`我需要你们互相专业，即使意见不同。`,`清楚的期待，不带情绪。`,'f','firm-5-2'],
+   [`Gossip stops here. If you have a concern about someone, bring it to me.`,`八卦到此为止。如果你对某人有意见，直接来找我。`,`给出一条正确的渠道，同时堵住错误的渠道。`,'f','firm-5-3'],
+   [`I've heard two versions. Let's put them side by side.`,`我听到了两个版本。我们把它们并排看。`,`不必判断谁对，先找出差异在哪里。`,'n','firm-5-4'],
+   [`You don't have to be friends. You do have to work well together.`,`你们不必成为朋友，但必须能好好合作。`,`降低期待，同时守住底线。`,'f','firm-5-5'],
+   [`What would a good outcome look like for each of you?`,`对你们每个人来说，什么样的结果算好？`,`让双方想想自己真正要什么。`,'w','firm-5-6'],
+   [`I'll check in with you both next week to see how it's going.`,`下周我会再找你们两位，看看进展。`,`有复盘，问题才不会沉下去。`,'n','firm-5-7']]},
+  {t:'When it didn\'t get done',intro:`说了会做，却没做到。第一次纠正的方式，决定有没有第二次。`,key:`顺序：事实，原因，新的日期，写下来。第二次要更清楚，第三次才进入正式谈话。`,items:[
+   [`You said Friday. It's Monday. What happened?`,`你说周五。现在是周一。发生了什么？`,`先陈述事实，再问发生了什么。不加形容词，不下结论。`,'n','firm-late-0'],
+   [`Was it unclear, or did something get in the way?`,`是我没说清楚，还是有什么挡住了你？`,`先排除是你的问题，再排除是障碍。对方比较愿意讲真话。`,'w','firm-late-1'],
+   [`What's the new date, and what's different this time?`,`新的日期是什么？这次有什么不同？`,`只有新日期不够，要问「什么不同」。不然只是换一天再失败。`,'f','firm-late-2'],
+   [`I'm writing this one down so we both remember.`,`这件事我会写下来，让我们两个都记得。`,`写下来不是威胁，是共同的记录。语气平静，就不会像惩罚。`,'n','firm-late-3'],
+   [`If it's slipping, I need to hear it before the deadline, not after.`,`如果会延误，我需要在截止日之前知道，不是之后。`,`把「早说」变成期待。第一次错过时就要讲清楚。`,'f','firm-late-4'],
+   [`Thanks for being straight with me. Let's fix the plan.`,`谢谢你跟我说实话。我们一起修正计划。`,`对方说实话时要奖励，下次他才会继续说实话。`,'w','firm-late-5'],
+   [`This is the second time. I need it done by [day].`,`这是第二次了。我需要你在 [星期几] 前完成。`,`第二次：事实、期限、不加情绪。如果有第三次，就要进入正式谈话，并留下记录。`,'f','firm-late-6'],
+   [`I told you already. Why don't you ever listen?`,`我已经跟你说过了。你为什么从来不听？`,`「Why」加「ever」变成对人的攻击，对方只会防御。改成：「You said Friday. It's Monday. What happened?」`,'x','firm-late-7']]}
  ]},
 
 {id:'counter',no:'VI',name:'The Counter',en:'Difficult customers, calm voice',
@@ -858,88 +953,88 @@ var ACTS=[
     {k:'Pause',tag:'Beat 1',a:`开口之前先停两秒，让身体慢下来。对方在升温，你要做相反的事。`,b:`(two seconds of quiet) Okay. I'm listening.`,c:`「他的愤怒不是对我的评价。我先呼气。」`},
     {k:'Acknowledge',tag:'Beat 2',a:`用一句话说出对方的感受。不争对错，也不一路道歉。`,b:`I can hear how frustrating this is, especially when you've taken this for years.`,c:`「我不需要同意他，我只需要让他知道我听到了。」`},
     {k:'Anchor',tag:'Beat 3',a:`说出底线和原因，只说一次，语气像在陈述事实。`,b:`I can't supply it without a valid prescription. That applies to everyone, and it's there to keep you safe.`,c:`「底线不用大声，慢和稳就够了。」`},
-    {k:'Options',tag:'Beat 4',a:`给两个可以做的选择，让对方重新感到有控制权。`,b:`I can call your doctor's clinic and ask for an electronic script, or the pharmacist can talk through other options for the pain.`,c:`「他需要一条出路，不是一个输赢。」`},
+    {k:'Options',tag:'Beat 4',a:`给两个可以做的选择，让对方重新感到有控制权。`,b:`I can call your doctor's clinic and ask for an electronic script. I can also talk through other options for the pain.`,c:`「他需要一条出路，不是一个输赢。」`},
     {k:'Close',tag:'Beat 5',a:`收尾：开始执行其中一个选择，或礼貌地结束。如果仍然被辱骂，就结束对话并按流程处理。`,b:`I'm happy to start on that now. If you'd rather not, that's fine, and the answer on the script stays the same.`,c:`「我不需要赢。我需要的是安全、专业地结束这件事。」`}]},
   {w:'breath',nav:'Reset'}
  ],
  groups:[
   {t:'The first ten seconds',intro:`开头的话决定了对方是继续升温，还是开始降温。先站在同一边。`,items:[
-   [`I can see this has been frustrating. I'm here to help, and we'll sort it out together.`,`我看得出这让你很不愉快。我会帮你，我们一起把它解决。`,`开头先表明站在同一边。「together」把对立变成合作。`,'w'],
-   [`I'm sorry you've had that experience. Tell me what happened, and I'll listen.`,`很抱歉你遇到这种情况。告诉我发生了什么，我会听。`,`让对方讲完。人在被听见之后，音量通常会自己降下来。`,'w'],
-   [`That sounds really frustrating. *Walk me through it.*`,`听起来真的很让人火大。请你把过程讲给我听。`,`walk me through 是邀请，不是质问。`,'w'],
-   [`You're *right to expect better*. Let me look into it now.`,`你期待更好的服务是合理的。我现在就去查。`,`承认对方的「期待」合理，而不是承认你们犯错。这样既安抚，又不会替公司认下责任。`,'n'],
-   [`Can we *step over here* so I can give this my full attention?`,`我们到这边说，我可以全神贯注处理。`,`把场面移离排队的人群。观众越多，人越难退让。`,'f'],
-   [`Thank you for telling me. That helps me *fix it*.`,`谢谢你告诉我，这样我才能改进。`,`把投诉变成帮助。很多人其实只是想被认真对待。`,'w']]},
+   [`I can see this has been frustrating. I'm here to help, and we'll sort it out together.`,`我看得出这让你很不愉快。我会帮你，我们一起把它解决。`,`开头先表明站在同一边。「together」把对立变成合作。`,'w','counter-0-0'],
+   [`I'm sorry you've had that experience. Tell me what happened, and I'll listen.`,`很抱歉你遇到这种情况。告诉我发生了什么，我会听。`,`让对方讲完。人在被听见之后，音量通常会自己降下来。`,'w','counter-0-1'],
+   [`That sounds really frustrating. *Walk me through it.*`,`听起来真的很让人火大。请你把过程讲给我听。`,`walk me through 是邀请，不是质问。`,'w','counter-0-2'],
+   [`You're *right to expect better*. Let me look into it now.`,`你期待更好的服务是合理的。我现在就去查。`,`承认对方的「期待」合理，而不是承认你们犯错。这样既安抚，又不会替公司认下责任。`,'n','counter-0-3'],
+   [`Can we *step over here* so I can give this my full attention?`,`我们到这边说，我可以全神贯注处理。`,`把场面移离排队的人群。观众越多，人越难退让。`,'f','counter-0-4'],
+   [`Thank you for telling me. That helps me *fix it*.`,`谢谢你告诉我，这样我才能改进。`,`把投诉变成帮助。很多人其实只是想被认真对待。`,'w','counter-0-5']]},
   {t:'When they\'ve waited too long',intro:`等候是药房里最常见的火种。具体的时间，比一百句道歉都有用。`,items:[
-   [`I'm sorry about the wait. Let me check *exactly* where your script is and give you a time.`,`很抱歉让你久等。我马上查你的处方进度，给你一个准确时间。`,`具体的时间让人有掌控感。`,'w'],
-   [`Your medicine is being checked now. It'll be about ten minutes. Would you like a seat, or would you rather *pop out* and come back?`,`药正在核对，大约十分钟。你想坐着等，还是先出去办点事再回来？`,`给选择，让对方重新掌握主动权。pop out 是澳洲口语。`,'w'],
-   [`We're *flat out* this afternoon, and I don't want to rush anything that affects your health.`,`今天下午特别忙，我不想在涉及健康的事情上赶工。`,`把慢解释为安全，而不是借口。flat out 是澳洲口语，意思是忙翻了。`,'n'],
-   [`I'll call you the moment it's ready, so you're not stuck in the queue.`,`药一好我马上打电话给你，你不用一直排队。`,`只在门店真的能做到时才承诺。承诺了就一定要做。`,'w']]},
+   [`I'm sorry about the wait. Let me check *exactly* where your script is and give you a time.`,`很抱歉让你久等。我马上查你的处方进度，给你一个准确时间。`,`具体的时间让人有掌控感。`,'w','counter-1-0'],
+   [`Your medicine is being checked now. It'll be about ten minutes. Would you like a seat, or would you rather *pop out* and come back?`,`药正在核对，大约十分钟。你想坐着等，还是先出去办点事再回来？`,`给选择，让对方重新掌握主动权。pop out 是澳洲口语。`,'w','counter-1-1'],
+   [`We're *flat out* this afternoon, and I don't want to rush anything that affects your health.`,`今天下午特别忙，我不想在涉及健康的事情上赶工。`,`把慢解释为安全，而不是借口。flat out 是澳洲口语，意思是忙翻了。`,'n','counter-1-2'],
+   [`I'll call you the moment it's ready, so you're not stuck in the queue.`,`药一好我马上打电话给你，你不用一直排队。`,`只在门店真的能做到时才承诺。承诺了就一定要做。`,'w','counter-1-3']]},
   {t:'Saying no at the counter',intro:`最常见的冲突：对方要的东西，你不能给。`,key:`「不能」后面永远接「可以」。对方有路可走，怒气就不会卡在原地。`,items:[
-   [`I can't supply that without a valid prescription. It's the same for everyone, and it's there to *keep you safe*.`,`没有有效处方我不能配这个药。对每个人都一样，是为了保护你的安全。`,`把规则说成对所有人一视同仁，对方比较不容易觉得被针对。`,'f'],
-   [`I can't do that today. What I *can* do is call your doctor's clinic and ask them to send an electronic script.`,`今天这个我做不到。我可以打给你的医生诊所，请他们发电子处方。`,`「不能」之后立刻接「可以」，对方有路可走。`,'f'],
-   [`I understand you've taken it for years. The requirement is the same for everyone, and I *can't make an exception*.`,`我明白你吃了很多年。但要求对每个人一样，我无法破例。`,`先承认他的经历，再讲规则，最后讲「无法破例」，是一个很稳的三步。`,'f'],
-   [`I'm not going to be able to help with that request. I'd *encourage you* to speak with your GP.`,`这个要求我帮不了。建议你跟你的家庭医生谈谈。`,`用「I'd encourage you」把结束语气放软，同时指出一条正确的路。`,'f'],
-   [`I can help with a *different option*. Would you like to hear it?`,`我可以提供另一个选择。你想听听吗？`,`问「想不想听」，让对方自己愿意走进下一步。`,'w'],
-   [`I'll explain it once, and I'm happy to answer questions. The answer *won't change*.`,`我会解释一次，也乐意回答问题，但答案不会变。`,`提前说明「答案不变」，可以避免对方一直磨你。`,'f']]},
+   [`I can't supply that without a valid prescription. It's the same for everyone, and it's there to *keep you safe*.`,`没有有效处方我不能配这个药。对每个人都一样，是为了保护你的安全。`,`把规则说成对所有人一视同仁，对方比较不容易觉得被针对。`,'f','counter-2-0'],
+   [`I can't do that today. What I *can* do is call your doctor's clinic and ask them to send an electronic script.`,`今天这个我做不到。我可以打给你的医生诊所，请他们发电子处方。`,`「不能」之后立刻接「可以」，对方有路可走。`,'f','counter-2-1'],
+   [`I understand you've taken it for years. The requirement is the same for everyone, and I *can't make an exception*.`,`我明白你吃了很多年。但要求对每个人一样，我无法破例。`,`先承认他的经历，再讲规则，最后讲「无法破例」，是一个很稳的三步。`,'f','counter-2-2'],
+   [`I can't supply that. Your GP is the right person for this, and I can call the clinic for you.`,`这个我不能配。这件事要找你的家庭医生，我可以帮你打电话给诊所。`,`先说不行，再给一个具体的下一步。比「I'd encourage you to」更直接，也更有帮助。`,'f','counter-2-3'],
+   [`I can help with a *different option*. Would you like to hear it?`,`我可以提供另一个选择。你想听听吗？`,`问「想不想听」，让对方自己愿意走进下一步。`,'w','counter-2-4'],
+   [`I'll explain it once, and I'm happy to answer questions. The answer *won't change*.`,`我会解释一次，也乐意回答问题，但答案不会变。`,`提前说明「答案不变」，可以避免对方一直磨你。`,'f','counter-2-5']]},
   {t:'Price, PBS and stock',intro:`价格和缺货不是你的错，但你是站在柜台前的那个人。`,items:[
-   [`I know the price is frustrating. The PBS co-payment is *set by the government*, not by us. I can check whether a concession or the Safety Net applies to you.`,`我知道价格让人不爽。PBS 自付额由政府订定，不是我们。我可以帮你查是否适用优惠卡或安全网。`,`把「不是我们订的」说清楚，并立刻给出你能帮到的部分。`,'n'],
-   [`We've had a *supply issue* on that brand. Let me check what's available so you don't go without.`,`那个品牌目前缺货。我来查还有什么可用，不让你断药。`,`把重点放在「不断药」，客户最担心的就是这个。`,'w'],
-   [`I'll check with the pharmacist whether there's a *generic equivalent*, so you can stay on the same treatment.`,`我请药剂师确认有没有同成分的仿制药，让你维持同样的治疗。`,`药剂师才是决定替换的人。作为 manager，要尊重专业分工。`,'n'],
-   [`I can't change the price, and I can show you exactly *what you're paying for*.`,`价格我改不了，但可以让你清楚看到每一项费用。`,`透明比辩解更能降低火气。`,'n']]},
+   [`I know the price is frustrating. The PBS co-payment is *set by the government*, not by us. I can check whether a concession or the Safety Net applies to you.`,`我知道价格让人不爽。PBS 自付额由政府订定，不是我们。我可以帮你查是否适用优惠卡或安全网。`,`把「不是我们订的」说清楚，并立刻给出你能帮到的部分。`,'n','counter-3-0'],
+   [`We've had a *supply issue* on that brand. Let me check what's available so you don't go without.`,`那个品牌目前缺货。我来查还有什么可用，不让你断药。`,`把重点放在「不断药」，客户最担心的就是这个。`,'w','counter-3-1'],
+   [`There may be a *generic* with the same active ingredient. Let me check what's available and the price.`,`可能有成分相同的通用名药（generic）。让我查查有什么，价格多少。`,`generic 是同成分的非品牌药。先说「可能」，不要承诺还没确认的事。`,'n','counter-3-2'],
+   [`I can't change the price. What I can do is show you exactly *what you're paying for*.`,`价格我改不了。我可以做的是，清楚告诉你每一项付的是什么。`,`透明比辩解更能降低火气。`,'n','counter-3-3']]},
   {t:'"I want the manager!"',intro:`要求见经理，常常不是真的要经理，而是要被认真对待。`,items:[
-   [`I'm the manager on duty today, and I'm happy to listen.`,`我就是今天值班的经理，我愿意听你说。`,`如果你就是经理，直接说出来，对方就没有升级的理由。`,'n'],
-   [`I'll get the pharmacist in charge. While you wait, tell me what happened so I can *brief them*.`,`我去请药剂师主管。等的时候你先告诉我经过，我好转达。`,`让对方不用再从头讲一次。brief 是简要说明。`,'n'],
-   [`I'm happy to take your feedback *in writing*, and I'll make sure it reaches the owner.`,`我很乐意收你的书面意见，并确保它送到老板手上。`,`书面渠道给对方一个有出口的方式，也让情绪降温。`,'w'],
-   [`The decision would be the same if the owner were here. I'm happy to *pass on* your feedback.`,`就算老板在这里，决定也是一样的。你的意见我很乐意转达。`,`提前说破「找更大的人也没用」，避免对方白白升级。语气要平，不要挑衅。`,'f'],
-   [`Speaking to someone else won't change the safety requirement, but I'll make sure *you're heard*.`,`换个人谈不会改变安全要求，但我会确保你的声音被听到。`,`区分「决定」和「被听见」，两件事分开处理。`,'f']]},
+   [`I'm the pharmacist on duty today. Tell me what's happened.`,`今天我是当班药剂师。告诉我发生了什么。`,`你本来就是药剂师，说出来就有权威。不需要说「manager」。`,'n','counter-4-0'],
+   [`I'll get the pharmacist in charge. While you wait, tell me what happened so I can *brief them*.`,`我去请药剂师主管。等的时候你先告诉我经过，我好转达。`,`让对方不用再从头讲一次。brief 是简要说明。`,'n','counter-4-1'],
+   [`I'm happy to take your feedback *in writing*, and I'll make sure it reaches the owner.`,`我很乐意收你的书面意见，并确保它送到老板手上。`,`书面渠道给对方一个有出口的方式，也让情绪降温。`,'w','counter-4-2'],
+   [`The decision would be the same if the owner were here. I'm happy to *pass on* your feedback.`,`就算老板在这里，决定也是一样的。你的意见我很乐意转达。`,`提前说破「找更大的人也没用」，避免对方白白升级。语气要平，不要挑衅。`,'f','counter-4-3'],
+   [`Speaking to someone else won't change the safety requirement, but I'll make sure *you're heard*.`,`换个人谈不会改变安全要求，但我会确保你的声音被听到。`,`区分「决定」和「被听见」，两件事分开处理。`,'f','counter-4-4']]},
   {t:'Raised voices and abuse',intro:`这里的目标是保护界限和员工，同时不让自己被情绪牵着走。`,key:`界限三步：说出来，警告一次，结束对话。每一步都用平稳、缓慢的声音。`,items:[
-   [`I want to help you, and I *can't* while I'm being shouted at.`,`我想帮你，但被大声吼叫时我没办法做到。`,`管理者的万用句。同时包含「我想帮你」和「我的界限」。`,'f'],
-   [`I'm happy to keep talking when we can *both* speak calmly.`,`等我们都能平静说话时，我很乐意继续。`,`用「我们都」，而不是「你要冷静」，因为「你冷静点」通常会让人更生气。`,'f'],
-   [`Please *don't speak to my team like that*. If you have a concern, talk to me.`,`请不要这样对我的团队说话。有意见，跟我说。`,`当众保护员工，是管理者建立信任最快的方式。`,'f'],
-   [`I'll give you a moment.`,`我给你一点时间。`,`几个字就够了。停顿本身是降温工具。`,'w'],
-   [`That language isn't okay here. I'm going to ask you to stop.`,`这里不接受这样的用语。我要请你停止。`,`说「语言」而不是「你」，是在评论行为，不是在评论人。`,'f'],
-   [`I'm going to *end this conversation* now. You're welcome to come back when you're ready to talk calmly.`,`我现在要结束这次对话。等你准备好平静地谈，欢迎再来。`,`这是最后一步。用「欢迎再来」留一扇门，但界限很清楚。`,'f']]},
+   [`I want to help you, and I *can't* while I'm being shouted at.`,`我想帮你，但被大声吼叫时我没办法做到。`,`管理者的万用句。同时包含「我想帮你」和「我的界限」。`,'f','counter-5-0'],
+   [`I'm happy to keep talking when we can *both* speak calmly.`,`等我们都能平静说话时，我很乐意继续。`,`用「我们都」，而不是「你要冷静」，因为「你冷静点」通常会让人更生气。`,'f','counter-5-1'],
+   [`Please *don't speak to my team like that*. If you have a concern, talk to me.`,`请不要这样对我的团队说话。有意见，跟我说。`,`当众保护员工，是管理者建立信任最快的方式。`,'f','counter-5-2'],
+   [`I'll give you a moment.`,`我给你一点时间。`,`几个字就够了。停顿本身是降温工具。`,'w','counter-5-3'],
+   [`That language isn't okay here. I'm going to ask you to stop.`,`这里不接受这样的用语。我要请你停止。`,`说「语言」而不是「你」，是在评论行为，不是在评论人。`,'f','counter-5-4'],
+   [`I'm going to *end this conversation* now. You're welcome to come back when you're ready to talk calmly.`,`我现在要结束这次对话。等你准备好平静地谈，欢迎再来。`,`这是最后一步。用「欢迎再来」留一扇门，但界限很清楚。`,'f','counter-5-5']]},
   {t:'Threats: reviews, filming, complaints',intro:`对方拿评论或投诉当筹码时，你不需要害怕，也不需要争。`,items:[
-   [`You're entitled to leave a review. I'd rather *fix it first*, if I can.`,`你有权留评论。如果可以，我想先把问题解决。`,`不阻止、不争辩，把焦点拉回解决问题。`,'n'],
-   [`You're welcome to make a complaint. I'll give you the details so you can do it properly.`,`你可以投诉，我把正式渠道的资料给你。`,`把投诉说成正常程序，对方的威胁就没有杠杆了。`,'n'],
-   [`I'm happy for you to raise it. I can't change the answer *because of it*.`,`你要提出来我没意见，但答案不会因此改变。`,`把「你可以」和「答案不变」放在同一句里，不卑不亢。`,'f'],
-   [`I'd ask that you don't film my team. We're happy to put your concerns *in writing* together.`,`请不要拍摄我的同事。我们可以一起把你的意见写下来。`,`你提出请求，并给出替代方案。如何处理拍摄要跟着店里的政策。`,'f'],
-   [`I'm not able to continue if I'm being *threatened*.`,`如果我受到威胁，我就没办法继续。`,`听到威胁，就是进入安全流程的信号。`,'f']]},
+   [`You're entitled to leave a review. I'd rather *fix it first*, if I can.`,`你有权留评论。如果可以，我想先把问题解决。`,`不阻止、不争辩，把焦点拉回解决问题。`,'n','counter-6-0'],
+   [`You're welcome to make a complaint. I'll give you the details so you can do it properly.`,`你可以投诉，我把正式渠道的资料给你。`,`把投诉说成正常程序，对方的威胁就没有杠杆了。`,'n','counter-6-1'],
+   [`I'm happy for you to raise it. I can't change the answer *because of it*.`,`你要提出来我没意见，但答案不会因此改变。`,`把「你可以」和「答案不变」放在同一句里，不卑不亢。`,'f','counter-6-2'],
+   [`I'd ask that you don't film my team. We're happy to put your concerns *in writing* together.`,`请不要拍摄我的同事。我们可以一起把你的意见写下来。`,`你提出请求，并给出替代方案。如何处理拍摄要跟着店里的政策。`,'f','counter-6-3'],
+   [`I'm not able to continue if I'm being *threatened*.`,`如果我受到威胁，我就没办法继续。`,`听到威胁，就是进入安全流程的信号。`,'f','counter-6-4']]},
   {t:'Ending it, and looking after the team',intro:`冲突结束后，第一件事不是写报告，是照顾员工。`,key:`如果有人处于危险，立刻打 000，并按门店的紧急流程处理。不要逞英雄，不要堵住出口。`,items:[
-   [`I'm going to ask you to leave now.`,`我现在要请你离开。`,`句子要短、要慢、要平。不用解释更多。`,'f'],
-   [`If you don't leave, I'll have to *call for help*.`,`如果你不离开，我只能叫人来帮忙。`,`只说你真的会做的事。`,'f'],
-   [`Can I get a hand at the counter?`,`请到柜台来帮我一下。`,`预先约定一句暗号，让团队知道你需要支援，而不引起顾客的反应。`,'w'],
-   [`Everyone okay? *Take five.* I'll complete the incident report.`,`大家还好吗？休息五分钟，事故报告我来写。`,`事后第一件事是照顾员工。把行政事务接过来，让他们先喘口气。`,'w'],
-   [`Thank you for how you handled that. Let's *debrief* when it's quiet.`,`谢谢你刚才的处理。等安静一点我们一起回顾。`,`debrief 是事后复盘：什么做得好、下次怎样更好。`,'w']]},
+   [`I'm going to ask you to leave now.`,`我现在要请你离开。`,`句子要短、要慢、要平。不用解释更多。`,'f','counter-7-0'],
+   [`If you don't leave, I'll have to *call for help*.`,`如果你不离开，我只能叫人来帮忙。`,`只说你真的会做的事。`,'f','counter-7-1'],
+   [`Can I get a hand at the counter?`,`请到柜台来帮我一下。`,`预先约定一句暗号，让团队知道你需要支援，而不引起顾客的反应。`,'w','counter-7-2'],
+   [`Everyone okay? *Take five.* I'll complete the incident report.`,`大家还好吗？休息五分钟，事故报告我来写。`,`事后第一件事是照顾员工。把行政事务接过来，让他们先喘口气。`,'w','counter-7-3'],
+   [`Thank you for how you handled that. Let's *debrief* when it's quiet.`,`谢谢你刚才的处理。等安静一点我们一起回顾。`,`debrief 是事后复盘：什么做得好、下次怎样更好。`,'w','counter-7-4']]},
   {t:'Apologising properly',intro:`好的道歉有三个部分：承认影响、不找借口、说明补救。`,items:[
-   [`I'm sorry we got that wrong. Here's what I'm doing to fix it.`,`很抱歉我们弄错了。这是我正在做的补救。`,`道歉后立刻接行动，对方才相信你。`,'w'],
-   [`I'm sorry about the wait. It's not the experience we want you to have.`,`很抱歉让你久等。这不是我们希望你有的体验。`,`承认标准，而不是找借口。`,'w'],
-   [`I apologise for the confusion. Let me make sure you understand exactly what you're taking.`,`抱歉造成困惑。让我确认你清楚自己要吃的是什么。`,`药房场景里，道歉要连到安全和理解。`,'w'],
-   [`That shouldn't have happened, and I'm sorry. I'll make sure it's looked into.`,`那不应该发生，我很抱歉。我会确保有人去查。`,`只承诺你真的会做的事。`,'w'],
-   [`I'm sorry for how that felt. That's not how we want to treat you.`,`很抱歉那让你有这样的感觉。我们不希望这样对待你。`,`对「感受」道歉，不必承认具体错误，但语气是真诚的。`,'w'],
-   [`I'm sorry, but that's our policy.`,`抱歉，但这是我们的政策。`,`sorry but 会让道歉失效。改成：「I'm sorry about that. Here's why we do it, and here's what I can do.」`,'x']]},
+   [`I'm sorry we got that wrong. Here's what I'm doing to fix it.`,`很抱歉我们弄错了。这是我正在做的补救。`,`道歉后立刻接行动，对方才相信你。`,'w','counter-8-0'],
+   [`I'm sorry about the wait. It's not the experience we want you to have.`,`很抱歉让你久等。这不是我们希望你有的体验。`,`承认标准，而不是找借口。`,'w','counter-8-1'],
+   [`I apologise for the confusion. Let me make sure you understand exactly what you're taking.`,`抱歉造成困惑。让我确认你清楚自己要吃的是什么。`,`药房场景里，道歉要连到安全和理解。`,'w','counter-8-2'],
+   [`That shouldn't have happened, and I'm sorry. I'll make sure it's looked into.`,`那不应该发生，我很抱歉。我会确保有人去查。`,`只承诺你真的会做的事。`,'w','counter-8-3'],
+   [`I'm sorry for how that felt. That's not how we want to treat you.`,`很抱歉那让你有这样的感觉。我们不希望这样对待你。`,`对「感受」道歉，不必承认具体错误，但语气是真诚的。`,'w','counter-8-4'],
+   [`I'm sorry, but that's our policy.`,`抱歉，但这是我们的政策。`,`sorry but 会让道歉失效。改成：「I'm sorry about that. Here's why we do it, and here's what I can do.」`,'x','counter-8-5']]},
   {t:'Refunds, returns and reactions',intro:`药房里的退货有特别的安全考虑。这些句子帮你把原因说清楚，同时留意顾客的健康。`,key:`如果顾客说出不良反应，先处理健康问题，再谈退款或价格。`,items:[
-   [`For safety reasons, we can't take back medicines once they've left the pharmacy.`,`出于安全理由，药品离开药房后我们不能收回。`,`把原因说成安全，对方比较能接受。具体政策请按你们店的规定。`,'f'],
-   [`I understand you'd like a refund. I can't do that for a dispensed medicine. I can check whether there's an error on our side.`,`我明白你想退款。已配发的药我不能退，但我可以查看是不是我们这边有错。`,`「不能」之后立刻接「可以」。`,'f'],
-   [`If it's the wrong item, I'll check the receipt and sort it out right now.`,`如果是拿错了，我马上核对收据并处理。`,`错在我们，就立刻承认并处理。`,'w'],
-   [`Let me call the pharmacist so we can talk through any side effects you've had.`,`让我请药剂师来跟你谈谈你遇到的副作用。`,`副作用要交给药剂师，这是专业分工。`,'w'],
-   [`If you're having a reaction, please tell us now. Your health comes first.`,`如果你有不良反应，请现在就告诉我们。你的健康第一。`,`把健康放在价格之前，顾客会安心。`,'w'],
-   [`I'll document this so it reaches the owner and the supplier if needed.`,`我会记录下来，必要时送到老板和供应商那里。`,`让顾客知道有后续，而不是被打发。`,'n']]},
+   [`For safety reasons, we can't take back medicines once they've left the pharmacy.`,`出于安全理由，药品离开药房后我们不能收回。`,`把原因说成安全，对方比较能接受。具体政策请按你们店的规定。`,'f','counter-9-0'],
+   [`I understand you'd like a refund. I can't do that for a dispensed medicine. I can check whether there's an error on our side.`,`我明白你想退款。已配发的药我不能退，但我可以查看是不是我们这边有错。`,`「不能」之后立刻接「可以」。`,'f','counter-9-1'],
+   [`If it's the wrong item, I'll check the receipt and sort it out right now.`,`如果是拿错了，我马上核对收据并处理。`,`错在我们，就立刻承认并处理。`,'w','counter-9-2'],
+   [`Tell me what you noticed after taking it, and when it started.`,`告诉我你服药后注意到什么，是什么时候开始的。`,`问「注意到什么」和「什么时候开始」，是判断的第一步。你就是药剂师，不需要转给别人。`,'w','counter-9-3'],
+   [`If you're having a reaction, please tell us now. Your health comes first.`,`如果你有不良反应，请现在就告诉我们。你的健康第一。`,`把健康放在价格之前，顾客会安心。`,'w','counter-9-4'],
+   [`I'll document this so it reaches the owner and the supplier if needed.`,`我会记录下来，必要时送到老板和供应商那里。`,`让顾客知道有后续，而不是被打发。`,'n','counter-9-5']]},
   {t:'Queue-jumpers and impatience',intro:`有人插队或催促，你要守住公平，同时不要把对方当敌人。`,items:[
-   [`I'll be with you in just a moment.`,`我马上就来。`,`短、礼貌，让等的人知道被看见。`,'n'],
-   [`Thank you for waiting. I'll make sure you're served in order.`,`谢谢你等候。我会确保大家按顺序被服务。`,`向排队的人表示公平。`,'n'],
-   [`I understand you're in a rush. Everyone here is, and I'm serving in the order we arrived.`,`我明白你赶时间。这里每个人都是，我按先后顺序处理。`,`承认，再守住公平。`,'f'],
-   [`If it's urgent, tell me, and I'll see whether the pharmacist can help sooner.`,`如果真的紧急，告诉我，我看药剂师能不能先处理。`,`给一个真正的紧急出口，其余人也会理解。`,'w']]},
+   [`I'll be with you in just a moment.`,`我马上就来。`,`短、礼貌，让等的人知道被看见。`,'n','counter-10-0'],
+   [`Thank you for waiting. I'll make sure you're served in order.`,`谢谢你等候。我会确保大家按顺序被服务。`,`向排队的人表示公平。`,'n','counter-10-1'],
+   [`I understand you're in a rush. Everyone here is, and I'm serving in the order we arrived.`,`我明白你赶时间。这里每个人都是，我按先后顺序处理。`,`承认，再守住公平。`,'f','counter-10-2'],
+   [`If it's urgent, tell me, and I'll see what I can do to speed it up.`,`如果很急，告诉我，我看看怎么加快。`,`给一个真正的紧急出口，其余人也会理解。`,'w','counter-10-3']]},
   {t:'Patient, elderly and phone customers',intro:`有些顾客需要的不是解决方案，而是耐心。放慢，是一种专业。`,items:[
-   [`Take your time. There's no rush.`,`慢慢来，不用急。`,`最有效的降温句之一，也适合焦虑的顾客。`,'w'],
-   [`Let me say that again more slowly.`,`让我再慢一点说一遍。`,`把责任放在自己身上，而不是「你没听懂」。`,'w'],
-   [`Would it help if I wrote that down for you?`,`我写下来给你会不会比较好？`,`提供选择，而不是假设对方记不住。`,'w'],
-   [`Shall I go through each medicine and what it's for?`,`要不要我逐一说明每种药是做什么的？`,`老年人和多药物使用者特别需要这样的说明。`,'w'],
-   [`Is there someone I can call to help you with this?`,`有没有谁我可以打给他，帮你处理这件事？`,`在需要时引入家人或照护者，是关心，也是安全。`,'w'],
-   [`Thanks for calling. I'm the manager. How can I help?`,`谢谢来电。我是经理，请问有什么可以帮你？`,`电话里先自我介绍，对方会更放松。`,'n'],
-   [`Can I put you on hold for thirty seconds while I check?`,`我可以请你等三十秒，让我查一下吗？`,`说出时间，对方就不会觉得被丢下。`,'n'],
-   [`I'll call you back by 3pm with an answer.`,`我三点前回电给你答案。`,`回电的承诺，一定要做到。`,'n']]}
+   [`Take your time. There's no rush.`,`慢慢来，不用急。`,`最有效的降温句之一，也适合焦虑的顾客。`,'w','counter-11-0'],
+   [`Let me say that again more slowly.`,`让我再慢一点说一遍。`,`把责任放在自己身上，而不是「你没听懂」。`,'w','counter-11-1'],
+   [`Would it help if I wrote that down for you?`,`我写下来给你会不会比较好？`,`提供选择，而不是假设对方记不住。`,'w','counter-11-2'],
+   [`Shall I go through each medicine and what it's for?`,`要不要我逐一说明每种药是做什么的？`,`老年人和多药物使用者特别需要这样的说明。`,'w','counter-11-3'],
+   [`Is there someone I can call to help you with this?`,`有没有谁我可以打给他，帮你处理这件事？`,`在需要时引入家人或照护者，是关心，也是安全。`,'w','counter-11-4'],
+   [`Thanks for calling. You're speaking with [name], the pharmacist. How can I help?`,`谢谢你来电。你现在跟药剂师 [名字] 通话。有什么可以帮你？`,`电话里先自我介绍，对方会更放松。`,'n','counter-11-5'],
+   [`Can I put you on hold for thirty seconds while I check?`,`我可以请你等三十秒，让我查一下吗？`,`说出时间，对方就不会觉得被丢下。`,'n','counter-11-6'],
+   [`I'll call you back by 3pm with an answer.`,`我三点前回电给你答案。`,`回电的承诺，一定要做到。`,'n','counter-11-7']]}
  ],
  bottom:[
   {w:'swaps',nav:'Say this, not that',items:[
@@ -951,15 +1046,89 @@ var ACTS=[
    [`As I said...`,`Let me say it a different way.`,`重复同样的话会像责备。`],
    [`Everyone has to wait.`,`I'm sorry about the wait. Here's your time.`,`给时间，不给借口。`],
    [`You need to...`,`What would help is...`,`命令变成建议。`],
-   [`But...`,`And...`,`「但是」会擦掉前面的善意，「而且」会保留。`],
+   [`But...`,`(full stop.) What I can do is...`,`「但是」会擦掉前面的善意，「而且」会保留。`],
    [`That's not my job.`,`I'll find the right person and make sure you're looked after.`,`不推卸，也不用全接。`]]},
   {w:'coach',nav:'Delivery',items:[
    {t:'Voice',zh:'声音',l:[`Lower your pitch and slow your pace. Anger runs fast and high, and a steady, low voice often pulls it down.`,`Short sentences. One idea each.`,`Pause two seconds before you answer.`]},
    {t:'Body',zh:'身体',l:[`Stand slightly side-on rather than square. It reads as less of a challenge.`,`Open palms, hands visible, no pointing.`,`Keep an arm's length and a clear path to the exit.`]},
-   {t:'Words',zh:'用词',l:[`Name the feeling, then the boundary, then the option.`,`Use "and" instead of "but".`,`Offer two choices, never an ultimatum.`]}]}
+   {t:'Words',zh:'用词',l:[`Name the feeling, then the boundary, then the option.`,`After you acknowledge, stop. Then say what you can do.`,`Offer two choices, never an ultimatum.`]}]}
  ]},
 
-{id:'up',no:'VII',name:'The Boardroom',en:'Speaking up to owners and MPs',
+{id:'consult',no:'VII',name:'The Consult',en:'Counselling that sticks',
+ lead:`这一幕是柜台上的咨询：开场、解释新药、确认病人听懂、给日常生活的小建议、问敏感的问题、转介。所有句子都是沟通框架。药物名称、剂量和副作用，请用你自己的专业判断，句子里用 [medicine]、[condition] 这样的括号代替。`,
+ top:[
+  {w:'formula',nav:'Formula',label:'The consult formula',title:'For, how, expect, check',
+   cells:[['For',`This is for your [condition].`],['How',`You take [one tablet] [once a day], [in the morning].`],['Expect',`Some people notice [side effect]. If that happens, [what to do].`],['Check',`Just so I know I explained it clearly, how will you take it at home?`]],
+   key:`先说为什么（For），再说怎么吃（How），再说会遇到什么（Expect），最后请病人自己说一遍（Check）。四件事少讲一件，病人回家就容易出错。`}
+ ],
+ groups:[
+  {t:'Opening the consult',intro:`开场的几秒钟，决定病人愿不愿意听你讲。先说身份、说时间、问一个简单的问题。`,key:`第一个问题要简单，答案决定你讲多深：新药完整讲，旧药只确认。`,items:[
+   [`Hi, I'm [name], the pharmacist. Have you got a minute for me to go through this with you?`,`你好，我是药剂师 [名字]。你有一分钟让我跟你讲一下这个药吗？`,`先说身份和时间。病人知道只要一分钟，比较愿意停下来。`,'n','consult-open-0'],
+   [`Have you taken this one before?`,`你以前用过这个药吗？`,`第一个问题要简单。答案决定你要讲多深。`,'n','consult-open-1'],
+   [`What did the doctor tell you about it?`,`医生跟你说了什么？`,`先听病人知道什么，再补充。不重复他已经知道的，他才不会觉得被轻视。`,'n','consult-open-2'],
+   [`Is it for you, or for someone else?`,`这是你自己用，还是给别人用？`,`很短，不像审问。拿药和买药都要问清楚是谁用。`,'n','consult-open-3'],
+   [`Is it okay if I ask a couple of quick questions first?`,`我先问你两三个小问题，可以吗？`,`先问许可，病人会觉得这是服务，不是盘问。`,'w','consult-open-4'],
+   [`Thanks for waiting. This will only take a couple of minutes.`,`谢谢你等。这只需要几分钟。`,`说出时间，减少病人的焦虑，也给你自己一个讲话的界限。`,'w','consult-open-5'],
+   [`Do you know how to take this?`,`你知道怎么吃这个药吗？`,`这是封闭问题，病人通常只会答「知道」。改成：「What did the doctor tell you about how to take it?」`,'x','consult-open-6']]},
+  {t:'Explaining a new medicine',intro:`解释新药只需要四件事：为什么吃、怎么吃、会遇到什么、忘记了怎么办。这一组是沟通框架，药物细节请用你自己的专业判断，用 [ ] 代替。`,key:`病人记得住的信息很少。先挑最重要的一件讲，其余的再补充。`,items:[
+   [`This one is for your [condition].`,`这个药是用来处理你的 [病况]。`,`先说用途，再说用法。病人知道为什么吃，比较会坚持。`,'n','consult-explain-0'],
+   [`You take [one tablet] [once a day], [in the morning].`,`你每天 [早上] 吃 [一颗]。`,`用法一句讲完：几个、几次、什么时候。每一项都用具体的词。`,'n','consult-explain-1'],
+   [`The most important thing to know is [key point].`,`最重要的一件事是 [重点]。`,`病人记得的信息不多。先挑一件最重要的，其余的之后再补。`,'f','consult-explain-2'],
+   [`It can take [a few weeks] to work. [Please keep taking it, even if you feel no different.]`,`它可能要 [几个星期] 才有效。[就算没感觉，也请继续吃。]`,`方括号里的第二句，只在适合的药物才用。很多人没感觉就停药，把时间预期讲清楚是最好的预防。`,'n','consult-explain-3'],
+   [`Some people notice [side effect]. If that happens, [what to do].`,`有些人会有 [副作用]。如果发生，[怎么处理]。`,`说「如果发生怎么办」比只列副作用更不吓人。内容用你的专业判断。`,'n','consult-explain-4'],
+   [`If you forget a dose, [what to do].`,`如果忘记吃一次，[怎么处理]。`,`病人最常遇到的问题。事先讲好，他们就不会半夜上网乱查。`,'n','consult-explain-5'],
+   [`Take it as directed.`,`照指示服用。`,`as directed 是标签上的字，病人不知道你在讲什么。改成：「One tablet, every morning.」`,'x','consult-explain-6']]},
+  {t:'Checking understanding',intro:`讲完不等于听懂。让病人自己说一遍（teach-back），是发现误会最快的方法。`,key:`不要问「听懂了吗」。问「你回家会怎么做」。`,items:[
+   [`Just so I know I explained it clearly, how will you take it at home?`,`为了确认我讲清楚了，你回家会怎么吃？`,`把「你听懂吗」换成「我有没有讲清楚」。责任在你，病人不会觉得被考。`,'n','consult-check-0'],
+   [`Can you tell me what this one is for?`,`你可以告诉我这个药是做什么用的吗？`,`最基本的一问。用途说得出来，吃药的理由才稳。`,'n','consult-check-1'],
+   [`What would you do if you missed a dose?`,`如果漏吃一次，你会怎么做？`,`很多错误发生在这里。让病人说出来，你就知道要不要再补充。`,'n','consult-check-2'],
+   [`Let me go through that again, a bit more slowly.`,`让我再慢一点说一遍。`,`把责任放在自己身上，而不是「你没听懂」。`,'w','consult-check-3'],
+   [`What questions do you have? Anything I haven't covered?`,`你有什么问题？有什么我没讲到的吗？`,`What questions 比 Do you have any questions 更自然地邀请对方发问。`,'w','consult-check-4'],
+   [`Would you like me to write it on the box for you?`,`要不要我把用法写在药盒上给你？`,`写下来是最简单的辅助，对长者特别有用。`,'w','consult-check-5'],
+   [`Do you understand? Okay, good.`,`你听懂了吗？好，很好。`,`Do you understand 只会得到 yes。改成：「Just so I know I explained it well, how will you take it?」`,'x','consult-check-6']]},
+  {t:'Everyday-life tips',intro:`病人每天的生活，比药本身更影响结果。给一两个简单的日常建议，他会觉得你在照顾他整个人。`,key:`建议要小、具体、没有风险。一次一两个就够。`,items:[
+   [`Try to drink plenty of water through the day.`,`尽量全天多喝水。`,`简单、没风险的日常建议最容易被记住，也让病人觉得你关心他的生活，不只是药。`,'w','consult-life-0'],
+   [`Keep it next to your toothbrush so you don't forget.`,`把药放在牙刷旁边，这样就不会忘。`,`把吃药绑在已经有的习惯上，是最有效的提醒方法。`,'w','consult-life-1'],
+   [`A phone alarm helps. Pick a time you're always awake.`,`手机闹钟会有帮助。选一个你一定醒着的时间。`,`固定时间加提醒。选「一定醒着的时间」，比选「最适合的时间」更实际。`,'w','consult-life-2'],
+   [`A short walk and a good night's sleep help more than people think.`,`散散步、睡个好觉，比很多人想的更有帮助。`,`给一个生活上的小建议，病人会觉得这是关心，不是说教。`,'w','consult-life-3'],
+   [`If your routine changes, like travel or night shifts, come and see me and we'll work out a plan.`,`如果作息改变，例如旅行或值夜班，来找我，我们一起想办法。`,`给病人一个回来找你的理由。生活一变，吃药就容易乱。`,'n','consult-life-4'],
+   [`If the packaging or the tablets are hard to manage, tell me and we'll find an easier way.`,`如果包装难拆或药片难吞，告诉我，我们想别的办法。`,`长者常常不好意思说拿不开包装。你主动问，他们才会说。`,'w','consult-life-5'],
+   [`Just take it and you'll be fine.`,`吃了就没事了。`,`「You'll be fine」是空头保证。改成：「Take it every morning, and come back and see me in [two weeks].」`,'x','consult-life-6']]},
+  {t:'Questions before a pharmacy medicine',intro:`病人自己来买药时，先问五件事再推荐：谁用、什么症状、多久、试过什么、还有吃别的药吗。`,key:`问完再推荐。「根据你告诉我的，我建议这个」，是专业的说法。`,items:[
+   [`Who is it for? Is it for you?`,`这是给谁用的？是你自己吗？`,`先问清楚是谁用。给孩子、长者或孕妇用，建议会完全不同。`,'n','consult-ask-0'],
+   [`What symptoms are you having?`,`你有什么症状？`,`让病人自己讲。先听，不要先猜。`,'n','consult-ask-1'],
+   [`How long has it been going on?`,`这样多久了？`,`时间长短会决定你要不要转介给医生。`,'n','consult-ask-2'],
+   [`Have you tried anything for it already?`,`你已经试过什么了吗？`,`避免推荐同样没效的东西，也让病人觉得你在认真听。`,'n','consult-ask-3'],
+   [`Are you taking any other medicines, or anything from the health food shop?`,`你有在吃其他药，或者保健食品店买的东西吗？`,`加上 health food shop，病人才会想到维他命和草药，这些常常被忘记。`,'n','consult-ask-4'],
+   [`Any allergies I should know about?`,`有什么过敏我需要知道吗？`,`简短、直接。每次推荐前都问，变成习惯。`,'n','consult-ask-5'],
+   [`Do you want the strong one or the normal one?`,`你要强的还是普通的？`,`让病人选强弱，等于把专业判断交给他。改成：「Based on what you've told me, I'd recommend this one.」`,'x','consult-ask-6']]},
+  {t:'Private and sensitive',intro:`有些问题病人会觉得尴尬。你的语气越平常，他越容易开口。`,key:`把它说成很普通的事，给他空间，不要追问。`,items:[
+   [`Would you like to talk about this somewhere a bit quieter?`,`你想不想找个比较安静的地方谈？`,`主动给隐私，尴尬的病人会松一口气。`,'w','consult-private-0'],
+   [`You don't have to explain everything. Just tell me what you're after.`,`你不用解释全部，只要告诉我你需要什么就好。`,`给对方一个容易开口的方式。敏感的事，病人最怕要讲很多。让他用最少的话也能得到帮助。`,'w','consult-private-7'],
+   [`Lots of people ask me about this, so please don't feel embarrassed.`,`很多人都会问我这个，所以请不要觉得尴尬。`,`把它说成普通的事，病人就比较放松。`,'w','consult-private-2'],
+   [`I'll keep what you tell me private.`,`你告诉我的，我会保密。`,`简短、清楚的保证。不要说得太满，用「我会」不要用「绝对」。`,'n','consult-private-3'],
+   [`If it's easier, you can point to it or write it down.`,`如果比较方便，你可以指给我看，或者写下来。`,`给病人不用说出口的选项，英文不好的病人尤其需要。`,'w','consult-private-4'],
+   [`Would you like me to lower my voice, or shall we move over here?`,`要我小声一点，还是我们移到这边？`,`给两个选项，病人只需要选，不需要解释。`,'n','consult-private-5'],
+   [`Is it that kind of problem?`,`是那种问题吗？`,`含糊的暗示会让病人更尴尬。直接、平静地用正常的字眼，改成：「Can you tell me what's been happening?」`,'x','consult-private-6']]},
+  {t:'Buying time and checking',intro:`遇到不确定的问题，或者没听懂的时候，这几句可以救你。核对不是弱点，是专业。`,key:`停下来核对，比说错更有权威。听不懂时，请对方重复，不要用点头带过。`,items:[
+   [`Let me double-check that. I want to give you the right answer.`,`让我再确认一下。我想给你正确的答案。`,`最实用的一句。听起来谨慎，不是不会。`,'n','consult-time-0'],
+   [`Give me one moment. I'll just confirm that.`,`请等我一下。我确认一下。`,`需要几秒钟思考时，把它说成「确认」，对方就会耐心等。`,'n','consult-time-1'],
+   [`That's a good thing to ask. Let me look it up properly.`,`你问得很好。让我认真查一下。`,`先肯定问题，再说要查。病人会觉得被尊重。`,'n','consult-time-2'],
+   [`I'm not sure about that one. I'll find out and call you by [time].`,`这个我不确定。我查清楚后，会在 [时间] 前打给你。`,`说不知道加上时间，比猜错更有权威。一定要做到。`,'f','consult-time-3'],
+   [`Let me say it in a simpler way.`,`让我用比较简单的方式再说一遍。`,`把责任放在自己身上，也提醒自己用简单的字。`,'w','consult-time-4'],
+   [`Can I ask you to say that again, so I'm sure I've got it right?`,`可以请你再说一次吗？我想确定我听对了。`,`听不懂时，这句话比点头安全得多。重复不是失礼，是核对。`,'n','consult-time-5'],
+   [`Um... I think... maybe it's okay... I'm not sure...`,`嗯……我想……也许可以……我不确定……`,`一连串的犹豫会让病人不安。停一下，换成其中一句：「Let me double-check that.」`,'x','consult-time-6']]},
+  {t:'Referring on, and offering Mandarin',intro:`有些事要转给医生。有些病人用华语会更容易理解。两种情况，都用最简单的字，只说一次。`,key:`转介要有具体的时间，并给一个你可以帮的动作。`,items:[
+   [`This needs your doctor to look at it. I'd go [this week].`,`这需要你的医生看一看。我建议 [这个星期] 就去。`,`转介时说清楚时间，不用吓人的字，但要有紧迫感。`,'f','consult-refer-0'],
+   [`I can call the clinic with you and explain what I've seen.`,`我可以跟你一起打电话给诊所，说明我看到的情况。`,`给一个具体的帮助，病人才会真的去。`,'w','consult-refer-1'],
+   [`If it gets worse, or you feel unwell, please go to emergency or call 000.`,`如果情况变坏，或者你觉得不舒服，请去急诊或打 000。`,`000 是澳洲紧急电话。重要的转介，用最简单的字，只说一次。`,'f','consult-refer-2'],
+   [`Would it be easier if I explained that in Mandarin?`,`如果我用华语讲，会不会比较容易？`,`很多病人用母语才会真正听懂，也会更愿意问问题。`,'w','consult-refer-3'],
+   [`I'll write down the main points, in English and Chinese, if that helps.`,`如果有帮助，我会把重点用英文和中文写下来。`,`中英文并写，家人也能看懂，也减少记错。`,'w','consult-refer-4'],
+   [`Would you like to bring someone with you next time? Two sets of ears help.`,`下次要不要带一位家人来？多一双耳朵会有帮助。`,`对长者和复杂的用药，家人在场能减少误会。`,'w','consult-refer-5'],
+   [`Just google it, or ask your doctor.`,`你自己上网查，或者问你的医生吧。`,`这句话等于「我不管」。改成：「I'd like you to see your doctor about this. I can call them with you.」`,'x','consult-refer-6']]}
+ ]},
+
+{id:'up',no:'VIII',name:'The Boardroom',en:'Speaking up to owners and MPs',
  lead:`对上沟通有两个关键词：flag（提醒问题）和 make the case（带着数据争取资源）。这一幕也包含「要走向 ownership」时会用到的语言，以及一个翻译管理层委婉语的小工具。`,
  top:[
   {w:'formula',nav:'Upward formula',label:'The upward formula',title:'Observation, impact, proposal, ask',
@@ -968,66 +1137,84 @@ var ACTS=[
  ],
  groups:[
   {t:'Reporting up',intro:`好消息要具体，坏消息要早，问题要带着方案。`,items:[
-   [`I want to *flag* a softness in front-of-shop. Here's what I'm *proposing*.`,`我想提醒一下零售区有点疲软，这是我的建议。`,`flag 之后马上接 proposing，你不是在抱怨，是在管理。`,'n'],
-   [`We're *tracking ahead* of budget on scripts and *holding* labour at target.`,`处方量比预算好，人力成本维持在目标内。`,`tracking 是跟踪，ahead 是超前。简短、有数字，就是好汇报。`,'n'],
-   [`I'll *keep you across* it. You'll have an update by Friday.`,`我会让你随时掌握进度，周五前给你更新。`,`keep you across 是让对方不被意外惊到。`,'n'],
-   [`*Heads up*: we had a near miss this morning. It's *contained*, and here's what we've changed.`,`提前告知：今早有一次险些出错。已经控制住，这是我们改了的地方。`,`坏消息先说结论（contained），再说行动。`,'n'],
-   [`That one's *on us*, and here's the fix.`,`这次是我们的责任，这是修正的方法。`,`on us 是承担，后面立刻接 fix。`,'f']]},
+   [`I want to *flag* a softness in front-of-shop. Here's what I'm *proposing*.`,`我想提醒一下零售区有点疲软，这是我的建议。`,`flag 之后马上接 proposing，你不是在抱怨，是在管理。`,'n','up-0-0'],
+   [`We're *tracking ahead* of budget on scripts and *holding* labour at target.`,`处方量比预算好，人力成本维持在目标内。`,`tracking 是跟踪，ahead 是超前。简短、有数字，就是好汇报。`,'n','up-0-1'],
+   [`I'll *keep you across* it. You'll have an update by Friday.`,`我会让你随时掌握进度，周五前给你更新。`,`keep you across 是让对方不被意外惊到。`,'n','up-0-2'],
+   [`*Heads up*: we had a near miss this morning. It's *contained*, and here's what we've changed.`,`提前告知：今早有一次险些出错。已经控制住，这是我们改了的地方。`,`坏消息先说结论（contained），再说行动。`,'n','up-0-3'],
+   [`That one's *on us*, and here's the fix.`,`这次是我们的责任，这是修正的方法。`,`on us 是承担，后面立刻接 fix。`,'f','up-0-4']]},
   {t:'Making the case',intro:`争取资源不是请求，是提案。`,key:`说出不行动的成本，比说行动的好处更有说服力。`,items:[
-   [`To *sustain* this volume, I'd like to *make the case* for one extra dispensary hour on weekdays.`,`为了撑住目前的业务量，我想争取平日多加一小时配药台。`,`make the case 是带着理由提案，sustain 表示是为了维持，而不是扩张。`,'n'],
-   [`If we *invest* here, I'd expect a *return* within a quarter, and here's how we'd measure it.`,`如果我们在这里投入，我预期一个季度内有回报，这是我们的衡量方式。`,`invest 和 return 是 owner 的语言。先说回报，再说投入。`,'n'],
-   [`The *cost of not acting* is overtime, errors and *burnout*.`,`不行动的代价是加班、出错和疲劳过度。`,`把风险量化成 owner 在乎的东西。`,'n'],
-   [`I've *costed it*. It's roughly four hundred dollars a week, and I'd *review it* after a month.`,`我算过了，大约每周四百澳元，一个月后我会复盘。`,`costed 是算过成本。承诺复盘，对方比较容易同意试一试。`,'n']]},
+   [`To *sustain* this volume, I'd like to *make the case* for one extra dispensary hour on weekdays.`,`为了撑住目前的业务量，我想争取平日多加一小时配药台。`,`make the case 是带着理由提案，sustain 表示是为了维持，而不是扩张。`,'n','up-1-0'],
+   [`If we *invest* here, I'd expect a *return* within a quarter, and here's how we'd measure it.`,`如果我们在这里投入，我预期一个季度内有回报，这是我们的衡量方式。`,`invest 和 return 是 owner 的语言。先说回报，再说投入。`,'n','up-1-1'],
+   [`The *cost of not acting* is overtime, errors and *burnout*.`,`不行动的代价是加班、出错和疲劳过度。`,`把风险量化成 owner 在乎的东西。`,'n','up-1-2'],
+   [`I've *costed it*. It's roughly $[x] a week, and I'd *review it* after a month.`,`我算过成本了。大约每周 $[x]，一个月后我会检讨。`,`costed 是算过成本。承诺复盘，对方比较容易同意试一试。`,'n','up-1-3']]},
   {t:'Pushing back on a decision',intro:`你可以不同意，但要带着方案和语气。`,items:[
-   [`I *hear* the reasoning. My *concern* is the safety *trade-off*.`,`我理解你的理由。我担心的是安全上的取舍。`,`先肯定，再提出担忧。trade-off 是取舍。`,'f'],
-   [`I'm *not comfortable* trimming peak cover. Can I *show you the numbers*?`,`我不放心削减高峰时段的人手。我可以给你看数据吗？`,`not comfortable 加上数据，是最稳的反对。`,'f'],
-   [`Can I *offer an alternative*? We could trim Tuesday instead and keep peak *protected*.`,`我可以提供另一个方案吗？我们改削周二，高峰保留。`,`提反对时附上替代方案，对方会把你当成解决问题的人。`,'n'],
-   [`I'll *disagree and commit*. I'd like my concern *on record*.`,`我不同意，但我会执行。希望我的顾虑被记录下来。`,`on record 保护你自己，也让决定的人承担判断。`,'f'],
-   [`If we go ahead, I'd like to *review it in four weeks* against these measures.`,`如果要做，我希望四周后用这些指标来复盘。`,`把争论变成实验。`,'n']]},
+   [`I *hear* the reasoning. My *concern* is the safety *trade-off*.`,`我理解你的理由。我担心的是安全上的取舍。`,`先肯定，再提出担忧。trade-off 是取舍。`,'f','up-2-0'],
+   [`I'm *not comfortable* trimming peak cover. Can I *show you the numbers*?`,`我不放心削减高峰时段的人手。我可以给你看数据吗？`,`not comfortable 加上数据，是最稳的反对。`,'f','up-2-1'],
+   [`Can I *offer an alternative*? We could trim Tuesday instead and keep peak *protected*.`,`我可以提供另一个方案吗？我们改削周二，高峰保留。`,`提反对时附上替代方案，对方会把你当成解决问题的人。`,'n','up-2-2'],
+   [`I'll back it. I'd like my concern noted, and a review in four weeks.`,`我会支持。请记下我的顾虑，四周后再检讨。`,`对老板：先说支持，再说顾虑，最后要一个检讨时间。顾虑被记下来，你就受到保护。`,'f','up-2-3'],
+   [`If we go ahead, I'd like to *review it in four weeks* against these measures.`,`如果要做，我希望四周后用这些指标来复盘。`,`把争论变成实验。`,'n','up-2-4']]},
   {t:'Moving toward ownership',intro:`想走向 MP 或持股，你的语言要从「员工」转成「经营者」。这些句子试探的是机会，不是要求。`,key:`MP 想知道你能不能负责一家店的损益，而不是你能不能配很多药。用 P&L、业务量、人力成本的语言说话，是建立 operator 信誉的起点。`,items:[
-   [`I'd like to *take on more of the P&L* for the dispensary. What would that look like?`,`我想多承担配药台的损益责任。那会是什么样子？`,`P&L 是 profit and loss。主动要责任，比要加薪更像 owner。`,'n'],
-   [`What would I need to *demonstrate* to be *considered* for a managing-partner role?`,`我需要展示什么，才会被考虑担任 managing partner？`,`直接问标准，对方才会给你真实的答案。`,'n'],
-   [`I'm interested in how the *earn-in* works at your sites.`,`我想了解你们店的 earn-in 是怎么运作的。`,`earn-in 是用业绩逐步赚到股份。buy-in 则是先出钱买入。没有大笔资金时，earn-in 往往是更现实的入口。`,'n'],
-   [`Where do you see the *next opportunity* coming up, and how do I *position myself* for it?`,`你认为下一个机会会在哪里出现？我怎样为它做准备？`,`position yourself 是提前布局，让机会出现时你已经在候选名单里。`,'n'],
-   [`I'd like to *understand the numbers* behind the site: script volume, gross profit, wages, rent.`,`我想了解这家店背后的数字：处方量、毛利、工资、租金。`,`会问这些问题的人，会被当成未来的经营者。`,'n'],
-   [`I'm not asking for it today. I want to *know what good looks like* so I can *earn it*.`,`我不是现在就要，我想知道什么样才算好，好让我去赚到它。`,`表达长期意图但不施压，是建立信誉的做法。`,'w']]},
+   [`I'd like to *take on more of the P&L* for the dispensary. What would that look like?`,`我想多承担配药台的损益责任。那会是什么样子？`,`P&L 是 profit and loss。主动要责任，比要加薪更像 owner。`,'n','up-3-0'],
+   [`What would I need to *demonstrate* to be *considered* for a managing-partner role?`,`我需要展示什么，才会被考虑担任 managing partner？`,`直接问标准，对方才会给你真实的答案。`,'n','up-3-1'],
+   [`I'm interested in how the *earn-in* works at your sites.`,`我想了解你们店的 earn-in 是怎么运作的。`,`earn-in 是用业绩逐步赚到股份。buy-in 则是先出钱买入。没有大笔资金时，earn-in 往往是更现实的入口。`,'n','up-3-2'],
+   [`Where do you see the *next opportunity* coming up, and how do I *position myself* for it?`,`你认为下一个机会会在哪里出现？我怎样为它做准备？`,`position yourself 是提前布局，让机会出现时你已经在候选名单里。`,'n','up-3-3'],
+   [`I'd like to *understand the numbers* behind the site: script volume, gross profit, wages, rent.`,`我想了解这家店背后的数字：处方量、毛利、工资、租金。`,`会问这些问题的人，会被当成未来的经营者。`,'n','up-3-4'],
+   [`I'm not asking for it today. I want to *know what good looks like* so I can *earn it*.`,`我不是现在就要，我想知道什么样才算好，好让我去赚到它。`,`表达长期意图但不施压，是建立信誉的做法。`,'w','up-3-5']]},
   {t:'Protecting your team upward',intro:`你替团队站出来的方式，决定团队愿不愿意为你站出来。`,items:[
-   [`I'd like to *take responsibility* for that. The team *executed the plan* I gave them.`,`这件事我来负责。团队是按我给的计划执行的。`,`承担责任是管理者最有力的行为。`,'f'],
-   [`Before we *judge*, can we *look at the data* on that shift?`,`在下结论之前，我们可以先看那个班次的数据吗？`,`把情绪化的判断拉回数据。`,'n'],
-   [`I *back the team* on that call, and I'll *own it*.`,`那个决定我支持团队，我来负责。`,`公开支持，私下再纠正。`,'f']]},
+   [`I'd like to *take responsibility* for that. The team *executed the plan* I gave them.`,`这件事我来负责。团队是按我给的计划执行的。`,`承担责任是管理者最有力的行为。`,'f','up-4-0'],
+   [`Before we *judge*, can we *look at the data* on that shift?`,`在下结论之前，我们可以先看那个班次的数据吗？`,`把情绪化的判断拉回数据。`,'n','up-4-1'],
+   [`I *back the team* on that call, and I'll *own it*.`,`那个决定我支持团队，我来负责。`,`公开支持，私下再纠正。`,'f','up-4-2']]},
   {t:'Pay and review conversations',intro:`谈薪水是你为自己说话最直接的一次。重点是责任和成果，不是情绪。`,key:`用「我承担了什么、带来了什么」开头，再说你想要什么，最后定一个回覆日期。`,items:[
-   [`I'd like to talk about my pay. Can we book a time this week?`,`我想谈谈我的薪水。我们这周可以约个时间吗？`,`先约时间，不在走廊里谈。`,'n'],
-   [`I've taken on the roster and the intern supervision, and the dispensary's labour has stayed at target.`,`我承担了排班和实习生的督导，配药台的人力成本也一直维持在目标内。`,`说出具体责任和结果。数字比形容词更有说服力。`,'n'],
-   [`I'd like my pay to reflect the responsibility I'm carrying.`,`我希望我的薪水能反映我现在承担的责任。`,`把请求放在「责任」上，而不是「我需要钱」。`,'f'],
-   [`What would I need to show to get to the next level?`,`我需要展示什么，才能到下一个层级？`,`问标准，就是在要一条路线。`,'n'],
-   [`If it isn't possible now, can we agree a date to review it?`,`如果现在不行，我们可以约一个复盘的日期吗？`,`把「不」变成「什么时候」。`,'n'],
-   [`I'd like a written summary of what we agreed.`,`我希望有一份书面的约定摘要。`,`用「我们都清楚」的态度要求书面。`,'n'],
-   [`I appreciate your time, and I'd like an answer by the end of the month.`,`谢谢你的时间，我希望月底前有个答案。`,`礼貌，但有期限。`,'f']]},
+   [`I'd like to talk about my pay. Can we book a time this week?`,`我想谈谈我的薪水。我们这周可以约个时间吗？`,`先约时间，不在走廊里谈。`,'n','up-5-0'],
+   [`I've taken on the roster and the intern supervision, and the dispensary's labour has stayed at target.`,`我承担了排班和实习生的督导，配药台的人力成本也一直维持在目标内。`,`说出具体责任和结果。数字比形容词更有说服力。`,'n','up-5-1'],
+   [`I'd like my pay to reflect the responsibility I'm carrying.`,`我希望我的薪水能反映我现在承担的责任。`,`把请求放在「责任」上，而不是「我需要钱」。`,'f','up-5-2'],
+   [`What would I need to show to get to the next level?`,`我需要展示什么，才能到下一个层级？`,`问标准，就是在要一条路线。`,'n','up-5-3'],
+   [`If it isn't possible now, can we agree a date to review it?`,`如果现在不行，我们可以约一个复盘的日期吗？`,`把「不」变成「什么时候」。`,'n','up-5-4'],
+   [`I'd like a written summary of what we agreed.`,`我希望有一份书面的约定摘要。`,`用「我们都清楚」的态度要求书面。`,'n','up-5-5'],
+   [`I appreciate your time, and I'd like an answer by the end of the month.`,`谢谢你的时间，我希望月底前有个答案。`,`礼貌，但有期限。`,'f','up-5-6']]},
   {t:'Asking for feedback on yourself',intro:`主动要求反馈的人，成长速度远高于等待评价的人。`,items:[
-   [`What's one thing I'm doing well, and one thing I should change?`,`我做得好的一件事和应该改的一件事是什么？`,`要「一件事」，更容易得到真话。`,'w'],
-   [`How could I make your life easier?`,`我怎样可以让你的工作更轻松？`,`用在上级和同事身上都有效。`,'w'],
-   [`If you were in my seat, what would you do differently?`,`如果你坐在我的位置，你会怎么做不同？`,`邀请对方换位思考，答案通常很坦白。`,'n'],
-   [`Where do you see me being stronger in six months?`,`你觉得六个月后我会在哪方面更强？`,`让对方描述你的未来，也是你的目标清单。`,'n'],
-   [`I'd like to be someone you trust with the whole site. What's missing?`,`我想成为你可以放心交整家店的人。还缺什么？`,`直接问缺口，答案就是你的行动计划。`,'n']]},
+   [`What's one thing I'm doing well, and one thing I should change?`,`我做得好的一件事和应该改的一件事是什么？`,`要「一件事」，更容易得到真话。`,'w','up-6-0'],
+   [`How could I make your life easier?`,`我怎样可以让你的工作更轻松？`,`用在上级和同事身上都有效。`,'w','up-6-1'],
+   [`If you were in my seat, what would you do differently?`,`如果你坐在我的位置，你会怎么做不同？`,`邀请对方换位思考，答案通常很坦白。`,'n','up-6-2'],
+   [`Where do you see me being stronger in six months?`,`你觉得六个月后我会在哪方面更强？`,`让对方描述你的未来，也是你的目标清单。`,'n','up-6-3'],
+   [`I'd like to be someone you trust with the whole site. What's missing?`,`我想成为你可以放心交整家店的人。还缺什么？`,`直接问缺口，答案就是你的行动计划。`,'n','up-6-4']]},
   {t:'Small talk that builds trust',intro:`关系不是靠一次深谈建立的，而是靠很多次三十秒的小对话。闲聊的目标是让对方多说，而不是展示你知道多少。`,key:`问一个问题，认真听，接一句追问，然后自然收住。闲聊最怕的不是冷场，而是说太久。关系紧张的时候更是如此：短、轻、真诚，重复很多次。`,items:[
-   [`Did the storm *get you* on Thursday? I heard the north side really *copped it*.`,`周四的暴雨有影响到你吗？听说北区很严重。`,`copped it 是澳洲口语，意思是「遭殃了」。天气是最安全的开场：每个人都有经历，也没有立场之分。`,'w'],
-   [`How was your weekend? *Get up to much?*`,`周末过得怎么样？有做什么吗？`,`Get up to much? 是澳洲人周一最常见的问候。对方回答后，抓住其中一个细节追问一句就够了。`,'w'],
-   [`Are we doing a *sweep* for the Melbourne Cup this year?`,`今年我们要搞 Melbourne Cup 抽奖吗？`,`sweep 是 sweepstake 的简称，每人出几块钱抽一匹马，几乎每个澳洲职场都有。如果还没人组织，你主动来组织，就是一个成本很低的团队贡献。`,'w'],
-   [`Oh no, is everything *okay at home*?`,`啊，家里还好吗？`,`对方说遇到麻烦时，先关心人，不要马上讲自己的经历。`,'w'],
-   [`Glad it's not worse. *Shout* if you need me to cover anything this week.`,`那就好。这周需要我帮忙顶班的话，说一声。`,`这里的 shout 是「说一声」。用一个具体的帮助收尾，比说十句同情更有分量。`,'w'],
-   [`Anyway, I'll *let you get back to it*.`,`好啦，不打扰你了。`,`自然收尾的万能句。主动结束闲聊，对方会觉得跟你聊天很轻松，下次也更愿意聊。`,'n'],
-   [`Crazy week for news, *hey*?`,`这周新闻真多，对吧？`,`句尾的 hey 是澳洲人寻求认同的小词，像中文的「对吧」。这是一个开放的问法，让对方自己决定要聊多深。`,'n'],
-   [`Did you hear what happened with [a colleague]?`,`你听说某某同事的事了吗？`,`聊同事等于给八卦开了门。说出去的话会传回来，对方也会想：你会不会在背后这样说我？改成聊天气、周末或店里的事。`,'x'],
-   [`Rates are going up again. How are you going with your mortgage?`,`利率又要涨了，你的房贷还好吗？`,`房贷、薪水和政治都是私人话题。改成上面那句「Crazy week for news, hey?」，让对方自己决定要不要聊。`,'x']]},
+   [`Did the storm *get you* on Thursday? I heard the north side really *copped it*.`,`周四的暴雨有影响到你吗？听说北区很严重。`,`copped it 是澳洲口语，意思是「遭殃了」。天气是最安全的开场：每个人都有经历，也没有立场之分。`,'w','up-7-0'],
+   [`How was your weekend? *Get up to much?*`,`周末过得怎么样？有做什么吗？`,`Get up to much? 是澳洲人周一最常见的问候。对方回答后，抓住其中一个细节追问一句就够了。`,'w','up-7-1'],
+   [`Are we doing a *sweep* for the Melbourne Cup this year?`,`今年我们要搞 Melbourne Cup 抽奖吗？`,`sweep 是 sweepstake 的简称，每人出几块钱抽一匹马，几乎每个澳洲职场都有。如果还没人组织，你主动来组织，就是一个成本很低的团队贡献。`,'w','up-7-2'],
+   [`Oh no, is everything *okay at home*?`,`啊，家里还好吗？`,`对方说遇到麻烦时，先关心人，不要马上讲自己的经历。`,'w','up-7-3'],
+   [`Glad it's not worse. *Shout* if you need me to cover anything this week.`,`那就好。这周需要我帮忙顶班的话，说一声。`,`这里的 shout 是「说一声」。用一个具体的帮助收尾，比说十句同情更有分量。`,'w','up-7-4'],
+   [`Anyway, I'll *let you get back to it*.`,`好啦，不打扰你了。`,`自然收尾的万能句。主动结束闲聊，对方会觉得跟你聊天很轻松，下次也更愿意聊。`,'n','up-7-5'],
+   [`Crazy week for news, *hey*?`,`这周新闻真多，对吧？`,`句尾的 hey 是澳洲人寻求认同的小词，像中文的「对吧」。这是一个开放的问法，让对方自己决定要聊多深。`,'n','up-7-6'],
+   [`Did you hear what happened with [a colleague]?`,`你听说某某同事的事了吗？`,`聊同事等于给八卦开了门。说出去的话会传回来，对方也会想：你会不会在背后这样说我？改成聊天气、周末或店里的事。`,'x','up-7-7'],
+   [`Rates are going up again. How are you going with your mortgage?`,`利率又要涨了，你的房贷还好吗？`,`房贷、薪水和政治都是私人话题。改成上面那句「Crazy week for news, hey?」，让对方自己决定要不要聊。`,'x','up-7-8']]},
   {t:'Learning from a manager you admire',intro:`向你欣赏的经理请教，是最快的学习方法，也是建立关系最自然的方式。人通常都喜欢被问「你会怎么做」。`,key:`问「你怎么做」，比问「我该怎么做」更容易回答。听完后具体说出你学到了什么，对方下次会更愿意教你。最后再给一个具体的行动，聊天就变成了准备工作。`,items:[
-   [`Did you see Sigma's AGM update? Do you feel it's *busier in our store* too?`,`你看到 Sigma 的 AGM 更新了吗？你觉得我们店也有变忙吗？`,`把一条新闻变成问对方意见的问题。重点在第二句：从「公司」转到「他的经验」。`,'n'],
-   [`What do you *reckon's driving* it?`,`你觉得是什么在推动？`,`reckon 是澳洲口语的 think。追问原因，对话就从闲聊变成了商业讨论，你学到的是他怎么看生意。`,'n'],
-   [`How do you usually *explain that* to customers?`,`你通常怎么跟顾客解释这个？`,`请教对方的说法，你得到的是真实、可以直接用的药房英文。`,'w'],
-   [`So if I've *got it right*, it's freeze first, then remove?`,`所以如果我理解没错，是先冷冻，再移除？`,`用自己的话复述一次。你确认了自己的理解，对方也知道你在认真听。`,'n'],
-   [`That's a really *clear way to put it*. Mind if I *borrow that line*?`,`这个说法很清楚。我可以借用这句吗？`,`具体的赞美加上一个请求，对方会感到被尊重，下次更愿意分享。`,'w'],
-   [`If you were *planning for Christmas*, what would you look at first?`,`如果你在为圣诞节做准备，你会先看什么？`,`问经理怎么想问题，而不只是怎么做事。这是学 operator 思维的入口。`,'n'],
-   [`I can *pull the script numbers* from the last month, if that helps us plan.`,`如果对规划有帮助，我可以把上个月的处方数据整理出来。`,`讨论完之后，主动提出一个具体的行动。2IC 的价值就在这里：把聊天变成准备工作。`,'n'],
-   [`Thanks, that's really helpful. I'll *try it on my next shift*.`,`谢谢，很有帮助。我下个班试试看。`,`说出你会怎么用，对方知道他的话没有白说。下次你可以回来告诉他结果，关系就这样慢慢建立。`,'w']]}
+   [`Did you see Sigma's AGM update? Do you feel it's *busier in our store* too?`,`你看到 Sigma 的 AGM 更新了吗？你觉得我们店也有变忙吗？`,`把一条新闻变成问对方意见的问题。重点在第二句：从「公司」转到「他的经验」。`,'n','up-8-0'],
+   [`What do you *reckon's driving* it?`,`你觉得是什么在推动？`,`reckon 是澳洲口语的 think。追问原因，对话就从闲聊变成了商业讨论，你学到的是他怎么看生意。`,'n','up-8-1'],
+   [`How do you usually *explain that* to customers?`,`你通常怎么跟顾客解释这个？`,`请教对方的说法，你得到的是真实、可以直接用的药房英文。`,'w','up-8-2'],
+   [`So if I've *got it right*, it's freeze first, then remove?`,`所以如果我理解没错，是先冷冻，再移除？`,`用自己的话复述一次。你确认了自己的理解，对方也知道你在认真听。`,'n','up-8-3'],
+   [`That's a really *clear way to put it*. Mind if I *borrow that line*?`,`这个说法很清楚。我可以借用这句吗？`,`具体的赞美加上一个请求，对方会感到被尊重，下次更愿意分享。`,'w','up-8-4'],
+   [`If you were *planning for Christmas*, what would you look at first?`,`如果你在为圣诞节做准备，你会先看什么？`,`问经理怎么想问题，而不只是怎么做事。这是学 operator 思维的入口。`,'n','up-8-5'],
+   [`I can *pull the script numbers* from the last month, if that helps us plan.`,`如果对规划有帮助，我可以把上个月的处方数据整理出来。`,`讨论完之后，主动提出一个具体的行动。2IC 的价值就在这里：把聊天变成准备工作。`,'n','up-8-6'],
+   [`Thanks, that's really helpful. I'll *try it on my next shift*.`,`谢谢，很有帮助。我下个班试试看。`,`说出你会怎么用，对方知道他的话没有白说。下次你可以回来告诉他结果，关系就这样慢慢建立。`,'w','up-8-7']]},
+  {t:'Working with your PIC',intro:`2IC 每天都在 PIC（Pharmacist in Charge）和团队之间。关键是：私下可以有分歧，在团队面前要一致。`,key:`私下谈分歧，现场给支持。PIC 最想要的是：不被惊到，不被架空。`,items:[
+   [`I see it differently. Can we talk before we tell the team?`,`我的看法不太一样。我们可以在告诉团队之前先谈一下吗？`,`分歧在私下谈，不当场争。先约时间，PIC 不会觉得被拆台。`,'n','up-pic-0'],
+   [`Whatever we decide, I'll back it on the floor.`,`不管我们怎么决定，在现场我都会支持。`,`给 PIC 安全感：你的分歧不会出现在团队面前。这是 2IC 最重要的信任。`,'f','up-pic-1'],
+   [`The decision's made. Here's how we'll make it work.`,`决定已经做了。我们这样让它行得通。`,`传达不是你做的决定时，不要说「上面要求的」。把它变成你自己的执行计划。`,'f','up-pic-2'],
+   [`Here's what I noticed on the floor today. Can I share it?`,`我今天在现场注意到一些事。可以跟你说吗？`,`给的是观察，不是意见。先问许可，再讲事实，PIC 比较愿意听。`,'n','up-pic-3'],
+   [`I'll update you at the end of each shift, so you're never surprised.`,`每班结束我都会跟你更新，让你不会被惊到。`,`「No surprises」是 PIC 最想要的。固定的更新，让他放心放手。`,'w','up-pic-4'],
+   [`I made a call while you were away. Here's what, and why.`,`你不在的时候，我做了一个决定。是这件事，原因是这样。`,`先说做了什么，再说原因。不要等被问，也不要道歉。`,'n','up-pic-5'],
+   [`Can I take this one on? I'd like the chance to run it.`,`这件事我可以接手吗？我想有机会主持它。`,`主动要 ownership，但说成「想要机会」，PIC 比较不会觉得被抢。这是走向 MP 的基本动作。`,'n','up-pic-6'],
+   [`Don't blame me, it came from above.`,`别怪我，这是上面的决定。`,`把自己放在团队对面，团队就不再把你当领导。改成：「It's been decided. Here's how we'll handle it.」`,'x','up-pic-7']]},
+  {t:'Talking like an operator',intro:`operator（实际经营店面的人）说话先说数字，再说结论。你不需要装懂，你需要问对问题。`,key:`数字用 [x] 代替，换成你们店真实的数字。每个新建议，先问两件事：花多少，赚多少。`,items:[
+   [`Scripts are up [x]% and wages are flat. That's this month's story.`,`处方量上升 [x]%，人力成本没变。这就是这个月的重点。`,`先说数字，再说结论。老板听得懂数字，也听得出你有在看。`,'n','up-op-0'],
+   [`What does it cost per week, and what does it bring in?`,`每周的成本是多少？带来多少收入？`,`任何新建议都先问这两个数字。习惯这样问，就是老板的思维。`,'n','up-op-1'],
+   [`I'd rather show you the trend than one good week.`,`比起一个好的星期，我更愿意给你看趋势。`,`一个星期可能是巧合，四到八个星期才是趋势。老板信任看趋势的人。`,'n','up-op-2'],
+   [`Gross profit is steady. Wages are what's moving.`,`毛利很稳定。在变的是人力成本。`,`先找出是哪一项在动。operator 的第一个问题是：哪个数字变了？`,'n','up-op-3'],
+   [`If we do nothing, here's what it costs us in three months.`,`如果我们什么都不做，三个月后会付出这样的代价。`,`不行动也是有成本的。用数字说，比「我担心」有力得多。`,'f','up-op-4'],
+   [`I'd like to test it for four weeks and measure [x].`,`我想先试四个星期，并且衡量 [x]。`,`小试验降低老板的风险。先说怎么衡量，再说怎么开始。`,'n','up-op-5'],
+   [`Who owns that number: me, the PIC, or the owner?`,`这个数字谁负责：我、PIC，还是老板？`,`operator 的思维：每个数字都有人负责。你问出来，也等于在选自己想负责哪些。`,'n','up-op-6'],
+   [`I think business is probably a bit slow lately.`,`我觉得最近生意好像有点慢。`,`一句话三个模糊词：think、probably、a bit。改成：「Scripts are down [x]% on last month.」`,'x','up-op-7']]}
  ],
  bottom:[
   {w:'decoder',nav:'Decoder',items:[
@@ -1042,17 +1229,21 @@ var ACTS=[
    [`He's still finding his feet.`,`他还没做好，但给一点时间。`],
    [`Let's take that offline.`,`不想在大家面前讨论，也可能被搁置。`],
    [`I'll take that on notice.`,`现在不承诺，之后可能回应，也可能不了了之。`],
-   [`We need to be pragmatic.`,`会有妥协，通常偏向 owner 的立场。`]]}
+   [`We need to be pragmatic.`,`会有妥协，通常偏向 owner 的立场。`],
+   [`We need to right-size the team.`,`老板说 right-size，通常是在为减少人手铺路。要问：减多少、减谁、什么时候？`],
+   [`We're rationalising the roster across the group.`,`rationalise 常常是合并或删减。要问：我们这一家具体受到什么影响？`],
+   [`We need to sweat the assets.`,`意思是用现有的人和设备多做事，不加人。要问：多做多少才算够？`],
+   [`I'll disagree and commit.`,`「我不同意，但我会照做」。是对方在表态，不一定真的同意。你自己不需要用这个词。`]]}
  ]},
 
-{id:'lexicon',no:'VIII',name:'Lexicon',en:'The words behind the lines',
+{id:'lexicon',no:'IX',name:'Lexicon',en:'The words behind the lines',
  lead:`管理层的语言，很大一部分来自几十个关键词。这里收录了常用的管理词汇，每个都有中文意思、适合的场合、例句和使用提醒。可以按类别筛选，也可以直接搜索。`,
  top:[{w:'lexicon',nav:'Word bank'}],groups:[]},
 
-{id:'rehearse',no:'IX',name:'Practice Room',en:'Drills, scenes and your plan',
- lead:`读过不等于会说。这里是练习的地方：每天一句、闪卡、情境选择题、完整的对话剧本、十六个班次的练习计划，以及冲突之后的复盘记录。`,
- top:[{w:'daily',nav:'Line of the day'},{w:'flash',nav:'Flashcards'},{w:'scenes',nav:'Scenes'}],groups:[],
- bottom:[{w:'plan',nav:'16-shift plan'},{w:'journal',nav:'Debrief'}]}
+{id:'rehearse',no:'X',name:'Practice Room',en:'Drills, scenes and your plan',
+ lead:`读过不等于会说。这里是练习的地方：每天一句、闪卡、情境选择题、完整的对话剧本、二十个班次的练习计划，以及冲突之后的复盘记录。`,
+ top:[{w:'daily',nav:'Line of the day'},{w:'flash',nav:'Flashcards'},{w:'shadow',nav:'Shadow drill'},{w:'scenes',nav:'Scenes'}],groups:[],
+ bottom:[{w:'plan',nav:'20-shift plan'},{w:'journal',nav:'Debrief'}]}
 ];
 
 var HEAT=[
@@ -1073,7 +1264,7 @@ var SC=[
   {t:`Sorry, I can't. It's against the rules.`,r:'ok',n:`方向对，但太笼统，没有给出路，对方会继续争。`},
   {t:`No. Stop asking. I'm not going to say it again.`,r:'avoid',n:`命令式的句子会逼出对抗。不需要把话说得更重。`}]},
  {slug:'INT. DISPENSARY FRONT · 4:48 PM',who:'CUSTOMER (shouting at your assistant)',line:`This is useless! Get me someone who actually knows what they're doing!`,o:[
-  {t:`Hi, I'm the manager. Please *don't speak to my team like that*. Tell me what's happened and I'll sort it out with you.`,r:'best',n:`先保护员工、自我介绍、再邀请对方讲述。界限和协助同时存在。`},
+  {t:`Hi, I'm the pharmacist on duty. Please *don't speak to my team like that*. Tell me what's happened and I'll sort it out with you.`,r:'best',n:`先保护员工、自我介绍、再邀请对方讲述。界限和协助同时存在。`},
   {t:`Sir, calm down. There's no need for that language.`,r:'ok',n:`「calm down」会让人更生气，也没有真正保护员工。`},
   {t:`Don't you talk to my staff like that! Get out!`,r:'avoid',n:`直接赶人、跳过警告，会让场面升级，也让你失去主动权。`}]},
  {slug:'INT. DISPENSARY COUNTER · 6:10 PM',who:'CUSTOMER',line:`I'll put this all over Google. You'll lose customers over this.`,o:[
@@ -1125,18 +1316,18 @@ var DLG=[
  ['M',`I recommend we move one hour from Tuesday to Saturday morning. I'd like to trial it for four weeks.`,`先给结论，再给期限。`],
  ['S',`Okay. Put it in writing and send it to me.`],
  ['M',`I'll have it to you by end of day. Thanks for hearing me out.`,`接下任务时同时给期限，并以感谢收尾。`]]},
-{id:'disagree',act:'voice',title:'Disagreeing with someone senior',slug:'INT. MEETING ROOM · 2:00 PM',cast:{S:'Senior pharmacist',M:'You'},goal:`练习：先肯定目标，再说顾虑，再给替代方案，最后用 disagree and commit 保护自己也保护关系。`,lines:[
+{id:'disagree',act:'voice',title:'Disagreeing with someone senior',slug:'INT. MEETING ROOM · 2:00 PM',cast:{S:'Senior pharmacist',M:'You'},goal:`练习：先肯定目标，再说顾虑，再给替代方案，最后用「我会支持，但请四周后检讨」保护自己也保护关系。`,lines:[
  ['S',`I think we should skip the second check on repeat scripts. It's slowing us down.`],
  ['M',`I can see why it feels that way, and the queue is a real problem. Can I offer a different angle?`,`先承认问题真实存在，再要求发言。`],
  ['S',`Go on.`],
  ['M',`I'm *not comfortable* with removing the second check. Repeat scripts are exactly where we can get complacent. What if we speed up the queue another way, like moving the labelling earlier?`,`说出具体顾虑，并立刻给一个替代方案，对方会把你当成解决问题的人。`],
  ['S',`That could work. But I still think the check is overkill.`],
- ['M',`I respect that. I'd like to *disagree and commit* on the labelling change for two weeks, and keep the check in place. Can we review the queue times together?`,`承认差异，同意试验，保住底线。`],
+ ['M',`I respect that. Let's trial the labelling change for two weeks, and keep the check in place. Can we review the queue times together?`,`承认差异，同意试验，保住底线。`],
  ['S',`Alright. Two weeks.`],
  ['M',`Thank you. I'll bring the numbers.`,`用「我会带数据」结束，让对方知道你会跟进。`]]},
 {id:'onspot',act:'voice',title:'Put on the spot',slug:'INT. MEETING ROOM · 3:15 PM',cast:{O:'Owner',M:'You'},goal:`练习：不知道时不要猜。用「不猜」加「时间」建立信任。`,lines:[
  ['O',`What were our script numbers last week compared to the week before?`],
- ['M',`Good question. I don't have the exact figure in front of me, so I won't guess. I'll confirm by 3pm and message it to you.`,`说「不知道」加上时间，比猜错更有权威。`],
+ ['M',`I don't have the exact figure in front of me, so I won't guess. I'll confirm by 3pm and message it to you.`,`说「不知道」加上时间，比猜错更有权威。`],
  ['O',`Roughly?`],
  ['M',`The trend is up slightly, but I want to give you a number I can stand behind. You'll have it by 3pm.`,`守住立场：不给含糊的数字。可以给方向，但不给假精确。`],
  ['O',`Fine.`],
@@ -1158,20 +1349,20 @@ var DLG=[
  ['C',`So give it to me!`],
  ['M',`I can't supply it without a valid prescription. That's the same for everyone, and it's there to keep you safe.`,`Anchor：规则只说一次，语气像陈述事实。`],
  ['C',`That's ridiculous. Nobody's ever asked before.`],
- ['M',`I understand that. What I can do is ring your doctor's clinic now and ask them to send an electronic script. Or the pharmacist can talk through other options for the pain.`,`Options：两个选择，让对方重新有控制感。`],
+ ['M',`I understand that. What I can do is ring your doctor's clinic now and ask them to send an electronic script. I can also talk through other options for the pain.`,`Options：两个选择，让对方重新有控制感。`],
  ['C',`You're useless. I'll go to another pharmacy.`],
  ['M',`That's your choice, and you're welcome to. If you'd like me to make that call first, I'm happy to.`,`不阻止、不挽留，也不争。门依然开着。`],
  ['C',`(mutters and steps back from the counter)`],
  ['M',`I'm sorry we couldn't sort it today. If you'd like to try again with a script, we'll look after you straight away.`,`Close：礼貌结束，让对方可以体面地离开。`]]},
 {id:'shout',act:'counter',title:'Shouting at my team',slug:'INT. DISPENSARY FRONT · 4:48 PM',cast:{C:'Customer',M:'Manager',S:'Assistant'},goal:`练习：先保护员工，自我介绍，复述事实，把场面移开，最后回头照顾员工。`,lines:[
  ['C',`This is useless! Get me someone who actually knows what they're doing!`],
- ['M',`Hi, I'm the manager. Please *don't speak to my team like that*. Tell me what's happened and I'll sort it out with you.`,`保护员工、自我介绍、邀请叙述。界限和协助同时存在。`],
+ ['M',`Hi, I'm the pharmacist on duty. Please *don't speak to my team like that*. Tell me what's happened and I'll sort it out with you.`,`保护员工、自我介绍、邀请叙述。界限和协助同时存在。`],
  ['C',`I asked for the cheaper brand and she gave me the wrong one!`],
  ['M',`Okay. So you wanted the generic and you were given the brand. Is that right?`,`复述事实，让对方感觉被听见。`],
  ['C',`Yes! And now I've got to pay more!`],
  ['M',`That's frustrating. Can we step over here while I check the label and the price with you?`,`把场面移离人群。观众越多，人越难退让。`],
  ['C',`Fine.`],
- ['M',`Thank you. I'll check with the pharmacist whether there's a generic equivalent so you can stay on the same treatment, and I'll fix the price if it was our mistake.`,`替换由药剂师决定。如果是我们的错，就承认并纠正。`],
+ ['M',`Thank you. Let me check whether there's a generic equivalent so you can stay on the same treatment. If the price was our mistake, I'll fix it.`,`替换由药剂师决定。如果是我们的错，就承认并纠正。`],
  ['C',`...Okay. Thanks.`],
  ['M',`Thank you for telling me. I'll go through it with the team so it doesn't happen again.`,`把投诉变成改进。`],
  ['S',`Sorry. I thought that's what he asked for.`],
@@ -1307,7 +1498,7 @@ DLG.push(
  ['S',`I don't want it to affect work.`],
  ['M',`Is there anything at work I can take off your plate for a while? Would a change in shifts help?`,`提供具体的帮助。`],
  ['S',`Maybe fewer late finishes for a couple of weeks.`],
- ['M',`I can do that. And our EAP is free and confidential if you'd ever like to talk to someone outside work.`,`指出专业资源。EAP 是员工援助计划。`],
+ ['M',`I can do that. And if you'd ever like to talk to someone outside work, your GP is a good start.`,`指出专业资源。EAP 是员工援助计划。`],
  ['S',`Thanks. I didn't expect that.`],
  ['M',`I'll check in again next week. My door's open before then.`,`定下下一次关心，让对方知道不是一次性的。`]]},
 {id:'older',act:'leader',title:'The colleague with twenty years',slug:'INT. DISPENSARY · 10:10 AM',cast:{E:'Senior pharmacist',M:'You'},goal:`练习：尊重经验、用事实而不是职位说服、守住同一标准，并把资深同事变成盟友。`,lines:[
@@ -1366,17 +1557,23 @@ DLG.push(
  ['M',`No worries. I'll get started on the bench.`,`自然收尾，回到工作。整段对话不到三十秒，这就是刚好的长度。`]]}
 );
 /* --------------------------------------------------------------- INDEX */
+/* CORE 40: the lines to know cold. Edit this list to change the set (ids are permanent). */
+var CORE_IDS=["leader-1-0", "leader-1-2", "voice-0-0", "voice-2-0", "voice-3-0", "voice-4-0", "voice-7-4", "voice-6-1", "team-rush-0", "team-rush-1", "team-rush-2", "team-rush-3", "team-3-0", "team-4-0", "team-4-3", "team-6-2", "team-3-4", "team-4-6", "firm-0-0", "firm-1-0", "firm-2-2", "firm-2-4", "firm-late-0", "counter-0-0", "counter-0-2", "counter-1-0", "counter-5-0", "counter-4-0", "counter-8-0", "consult-open-0", "consult-open-2", "consult-check-0", "consult-time-0", "consult-time-5", "consult-refer-3", "up-2-1", "up-pic-1", "voice-1-0", "counter-11-0", "consult-explain-0"];
+var CORE={};CORE_IDS.forEach(function(id){CORE[id]=1});
 var ALL=[],MAP={};
 ACTS.forEach(function(a){(a.groups||[]).forEach(function(g,gi){g.items.forEach(function(it,ii){
-  var p={id:a.id+'-'+gi+'-'+ii,act:a.id,actName:a.name,group:g.t,say:it[0],zh:it[1],why:it[2],tone:it[3]};
+  var p={id:it[4]||(a.id+'-'+gi+'-'+ii),act:a.id,actName:a.name,group:g.t,say:it[0],zh:it[1],why:it[2],tone:it[3]};
   ALL.push(p);MAP[p.id]=p;});});});
 
-var S={act:'leader',q:'',raw:'',saved:false,notes:false};
+var S={act:'leader',q:'',raw:'',saved:false,core:false,notes:false};
 /* ------------------------------------------------------------ STORAGE
    Progress lives in this browser, and also in a private per-account
    document when the viewer is signed in and allowed to save. */
 var LS={get:function(k,d){try{var v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}},set:function(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
-var saved=new Set((LS.get('mp.saved',[])||[]).filter(function(id){return !!MAP[id]}));
+/* ALIAS: when two lines are merged, the old id points at the line that was kept, so a star is never lost. */
+var ALIAS={'team-5-3':'team-10-1','consult-private-1':'counter-11-0'};
+var fixId=function(id){return ALIAS[id]||id};
+var saved=new Set((LS.get('mp.saved',[])||[]).map(fixId).filter(function(id){return !!MAP[id]}));
 var ST={compass:LS.get('mp.compass',null),plan:LS.get('mp.plan',[])||[],journal:LS.get('mp.journal',[])||[]};
 var SYNC='local',CLOUD={ref:null,on:false,t:0,busy:false,again:false};
 function stateObj(){return {v:1,saved:Array.from(saved),compass:ST.compass,plan:ST.plan,journal:ST.journal}}
@@ -1408,7 +1605,7 @@ function initCloud(){
     if(!x)return;
     var before=JSON.stringify(stateObj());
     var d=x.snap.exists?(x.snap.data()||{}):{};
-    var cs=(d.saved||[]).filter(function(id){return !!MAP[id]}),cp=d.plan||[],cj=d.journal||[];
+    var cs=(d.saved||[]).map(fixId).filter(function(id){return !!MAP[id]}),cp=d.plan||[],cj=d.journal||[];
     var need=false;
     cs.forEach(function(id){saved.add(id)});
     if(saved.size>cs.length)need=true;
@@ -1573,6 +1770,7 @@ WID.scenes=function(){
 
 /* ------------------------------------------------------------ LEADER KIT */
 var DIMS=[
+ {k:'consult',n:'Counselling',zh:'咨询',five:`Patients leave knowing why, how and what to expect, and can say it back to you.`,act:'consult',to:'Formula'},
  {k:'voice',n:'Voice',zh:'敢开口',five:`You raise issues early, to seniors too, with a clear ask.`,act:'voice',to:'Getting the floor'},
  {k:'clarity',n:'Clarity',zh:'说清楚',five:`People always know what good looks like, who owns what, and by when.`,act:'team',to:'Delegating and handing over'},
  {k:'firm',n:'Firmness',zh:'守底线',five:`You say no once, calmly, and hold it without arguing.`,act:'firm',to:'Saying no, clearly and kindly'},
@@ -1613,8 +1811,9 @@ var SHIFT=[
 var PLAN=[
  {t:'Voice',zh:'第一周：敢开口',tasks:[[`In a huddle or meeting, say "Can I add something before we move on?"`,`在会议中要一次发言权。`],[`Swap every "I think" for "I recommend" for the whole shift.`,`整个班次把 I think 换成 I recommend。`],[`Cut "just" and "sorry to bother you" from every request.`,`所有请求删掉 just 和 sorry to bother you。`],[`Raise one issue upward using PREP: point, reason, example, point.`,`用 PREP 向上提一个问题。`]]},
  {t:'Clarity',zh:'第二周：说清楚',tasks:[[`Open your shift with a three-priority huddle.`,`用三个重点的晨会开班。`],[`Delegate one task with an outcome, an owner and a deadline.`,`交出一件事：结果、负责人、期限。`],[`End one conversation with "Who's doing what, by when?"`,`用「谁做什么、何时完成」结束一次对话。`],[`Give one piece of specific praise: the behaviour and its impact.`,`给一次具体的表扬：行为加影响。`]]},
- {t:'Firm and calm',zh:'第三周：坚定与冷静',tasks:[[`Say no once using hear it, hold it, offer a path.`,`用「听见、坚定、给路」说一次不。`],[`Handle one upset customer with the five beats.`,`用五拍法处理一位不满的顾客。`],[`Do the 30-second reset before a hard conversation.`,`困难对话前做一次三十秒重置。`],[`Use "and" instead of "but" for a whole shift.`,`整个班次用 and 代替 but。`]]},
- {t:'Coach and own',zh:'第四周：带人与担当',tasks:[[`Run one GROW conversation with an intern or junior.`,`跟实习生或新人做一次 GROW 对话。`],[`Ask someone "What's one thing I could do better?"`,`问一个人：我有什么可以做得更好？`],[`Bring one number to the PIC or owner: labour, scripts or waiting time.`,`带一个数字给主管或老板。`],[`Write a debrief on your hardest conversation of the month.`,`为这个月最难的一次对话写复盘。`]]}
+ {t:'Firm and calm',zh:'第三周：坚定与冷静',tasks:[[`Say no once using hear it, hold it, offer a path.`,`用「听见、坚定、给路」说一次不。`],[`Handle one upset customer with the five beats.`,`用五拍法处理一位不满的顾客。`],[`Do the 30-second reset before a hard conversation.`,`困难对话前做一次三十秒重置。`],[`Replace "but" with a full stop for a whole shift.`,`整个班次用 and 代替 but。`]]},
+ {t:'Coach and own',zh:'第四周：带人与担当',tasks:[[`Run one GROW conversation with an intern or junior.`,`跟实习生或新人做一次 GROW 对话。`],[`Ask someone "What's one thing I could do better?"`,`问一个人：我有什么可以做得更好？`],[`Bring one number to the PIC or owner: labour, scripts or waiting time.`,`带一个数字给主管或老板。`],[`Write a debrief on your hardest conversation of the month.`,`为这个月最难的一次对话写复盘。`]]},
+ {t:'Consult and rush',zh:'咨询与高峰',tasks:[[`Give one rush command: name first, then the task, in eight words or fewer.`,`高峰时下一个指令：名字在前，然后任务，最多八个字。`],[`Open one consult with "Have you taken this one before?" and listen to the full answer.`,`用「你以前用过这个药吗？」开始一次咨询，并听完整个回答。`],[`Finish one consult with a teach-back: "How will you take it at home?"`,`用 teach-back 结束一次咨询：「你回家会怎么吃？」`],[`Add one everyday-life tip to a consult: water, a routine, or a reminder.`,`在一次咨询里加入一个日常生活的建议：喝水、作息或提醒。`]]}
 ];
 var LEXCAT=['Cost and numbers','People','Time and planning','Decisions','Talking','Softeners','Aussie workplace','Describing people','Idioms'];
 var REG={B:'Boardroom',W:'Workplace',C:'Casual',E:'Euphemism'};
@@ -1627,7 +1826,7 @@ var LEX=[
  ['leakage',0,'B','不知不觉流失的钱',`Where's the leakage: stock, wages or write-offs?`],
  ['margin squeeze',0,'B','利润被外力压缩',`PBS changes are squeezing our margin.`,`PBS 是 Pharmaceutical Benefits Scheme，澳洲药品福利计划。`],
  ['move the needle',0,'B','造成看得见的变化',`Two hours won't move the needle.`],
- ['labour %',0,'B','人力成本占营业额的比例',`Labour is sitting at eleven percent.`,`排班背后真正被管理的数字。`],
+ ['labour %',0,'B','人力成本占营业额的比例',`Labour is sitting at [x] percent.`,`排班背后真正被管理的数字。`],
  ['P&L',0,'B','损益表（profit and loss）',`I'd like to take on more of the P&L.`],
  ['stress-test',0,'B','用最坏的情况测试一个计划',`Let's stress-test it against a ten percent drop.`],
  ['sweat the assets',0,'B','把现有资源用到极致',`Let's sweat the assets before adding staff.`],
@@ -1795,7 +1994,7 @@ var LEX=[
 function lexRow(x){return '<div class="lx"><div class="lx-head"><p class="lx-w">'+esc(x[0])+'</p><span class="chip rg-'+x[2]+'">'+REG[x[2]]+'</span></div><div><p class="lx-zh">'+esc(x[3])+'</p>'+(x[5]?'<p class="lx-note">'+esc(x[5])+'</p>':'')+'</div><p class="lx-ex">'+esc(x[4])+'</p></div>'}
 function shuf(a){a=a.slice();for(var k=a.length-1;k>0;k--){var j=Math.floor(Math.random()*(k+1));var t=a[k];a[k]=a[j];a[j]=t}return a}
 function ymd(d){d=d||new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}
-function tools(p){return '<button type="button" class="ib star" data-a="star" aria-pressed="'+saved.has(p.id)+'" aria-label="Save this line" title="Save">'+ICON.star+'</button><button type="button" class="ib" data-a="copy" aria-label="Copy this line" title="Copy">'+ICON.copy+'</button>'}
+function tools(p){return (TTS&&p.tone!=='x'?'<button type="button" class="ib" data-a="speak" aria-label="Hear this line" title="Hear it">'+ICON.speak+'</button>':'')+'<button type="button" class="ib star" data-a="star" aria-pressed="'+saved.has(p.id)+'" aria-label="Save this line" title="Save">'+ICON.star+'</button><button type="button" class="ib" data-a="copy" aria-label="Copy this line" title="Copy">'+ICON.copy+'</button>'}
 function goTo(act,to){
   setAct(act,false);
   var n=to?$$('[data-nav]',stage).filter(function(x){return x.dataset.nav===to})[0]:null;
@@ -1902,13 +2101,13 @@ WID.lexicon=function(){
 };
 WID.daily=function(){
   var w=el('section','panel');w.dataset.nav='Line of the day';
-  var pool=ALL.filter(function(p){return p.tone!=='x'}),d=new Date();
+  var all=ALL.filter(function(p){return p.tone!=='x'}),pool=all.filter(function(p){return CORE[p.id]}),d=new Date();
   var n=Math.floor(Date.UTC(d.getFullYear(),d.getMonth(),d.getDate())/864e5);
   function show(p,today){
     w.innerHTML='<p class="eyebrow">'+(today?'Line of the day · '+esc(d.toLocaleDateString('en-AU',{weekday:'long',day:'numeric',month:'long'})):'Extra line')+'</p><h3 class="ph">Say it once before your shift ends</h3>'+
       '<div class="card dcard t-'+p.tone+'" data-id="'+p.id+'"><div class="card-top"><span class="chip c-'+p.tone+'">'+TONE[p.tone]+'</span><span class="where">'+esc(p.actName)+' · '+esc(p.group)+'</span><span class="sp"></span>'+tools(p)+'</div><p class="say">'+fmt(p.say)+'</p><p class="zh">'+esc(p.zh)+'</p><p class="why">'+esc(p.why)+'</p></div>'+
       '<div class="after"><button class="btn" type="button" data-more>Another line</button><button class="btn" type="button" data-open>Open in '+esc(p.actName)+'</button></div>';
-    $('[data-more]',w).addEventListener('click',function(){show(pool[Math.floor(Math.random()*pool.length)],false)});
+    $('[data-more]',w).addEventListener('click',function(){show(all[Math.floor(Math.random()*all.length)],false)});
     $('[data-open]',w).addEventListener('click',function(){goTo(p.act,p.group)});
   }
   show(pool[(n*7)%pool.length],true);return w;
@@ -1945,10 +2144,66 @@ WID.flash=function(){
   });
   build();return w;
 };
+
+/* ---- Shadow drill: hear a line, then repeat it in the silent bar. Needs the device's own speech voice. */
+function speakRaw(txt,rate,done){
+  if(!TTS){done&&done();return function(){}}
+  var fin=false;function end(){if(fin)return;fin=true;clearTimeout(safe);done&&done()}
+  var safe=setTimeout(end,Math.max(3500,txt.split(/\s+/).length*650/Math.max(rate,.5)));
+  try{
+    speechSynthesis.cancel();
+    var u=new SpeechSynthesisUtterance(txt.replace(/\[([^\]]+)\]/g,'$1'));
+    u.lang=VOICE?VOICE.lang:'en-AU';if(VOICE)u.voice=VOICE;u.rate=rate;
+    u.onend=end;u.onerror=end;speechSynthesis.speak(u);
+  }catch(e){end()}
+  return function(){fin=true;clearTimeout(safe);try{speechSynthesis.cancel()}catch(e){}};
+}
+WID.shadow=function(){
+  var w=el('section','panel');w.dataset.nav='Shadow drill';
+  var srcs=[{k:'core',n:'Core 40'},{k:'saved',n:'Saved'},{k:'all',n:'All lines'}].concat(ACTS.filter(function(a){return a.groups&&a.groups.length}).map(function(a){return {k:a.id,n:a.name}}));
+  var src='core',queue=[],idx=0,slow=false,run=0,stopSpeak=function(){},timer=0,on=false;
+  w.innerHTML='<p class="eyebrow">Shadow drill</p><h3 class="ph">Hear it, then say it back</h3><p class="pi">你会听到一句，然后有几秒的安静时间，请出声跟着说一遍。重点是节奏和语气，不是背下来。耳机最好。</p><div class="seg-row sd-src" role="tablist"></div><div class="sd-box" aria-live="polite"></div>';
+  var row=$('.sd-src',w),box=$('.sd-box',w);
+  srcs.forEach(function(s){var b=el('button','seg',esc(s.n));b.type='button';b.style.textTransform='none';b.setAttribute('role','tab');b.addEventListener('click',function(){stop();src=s.k;build()});row.appendChild(b)});
+  function pool(){return ALL.filter(function(p){return p.tone!=='x'&&(src==='all'||(src==='core'?CORE[p.id]:src==='saved'?saved.has(p.id):p.act===src))})}
+  function build(){
+    $$('.seg',row).forEach(function(b,j){b.setAttribute('aria-selected',String(srcs[j].k===src))});
+    queue=shuf(pool()).slice(0,10).map(function(p){return p.id});idx=0;on=false;idle();
+  }
+  function idle(){
+    if(!queue.length){box.innerHTML='<p class="pi">'+(src==='saved'?'还没有收藏的句子。在任何卡片上点星号，它就会出现在这里。':'This set is empty.')+'</p>';return}
+    box.innerHTML='<p class="smeta"><span>'+queue.length+' lines in this round</span><span>about '+Math.ceil(queue.length*0.4)+' min</span></p><div class="fc-btns"><button class="btn solid" type="button" data-d="start">Start round</button></div>';
+  }
+  function stop(){run++;on=false;stopSpeak();clearTimeout(timer)}
+  function play(){
+    var p=MAP[queue[idx]];if(!p){done();return}
+    var my=++run,words=plain(p.say).split(/\s+/).length,gap=words>12?6000:4000;
+    on=true;stopSpeak();clearTimeout(timer);
+    box.innerHTML='<p class="smeta"><span>'+esc(p.actName)+' · '+esc(p.group)+'</span><span>'+(idx+1)+' of '+queue.length+'</span></p><p class="say sd-say">'+fmtp(p.say)+'</p><p class="zh">'+esc(p.zh)+'</p><p class="sd-st mono">Listen</p><div class="sd-bar" aria-hidden="true"><i></i></div><div class="fc-btns"><button class="btn" type="button" data-d="repeat">Repeat</button><button class="btn" type="button" data-d="slow" aria-pressed="'+slow+'">Slower</button><button class="btn" type="button" data-d="skip">Next</button><button class="btn" type="button" data-d="stop">Stop</button></div>';
+    stopSpeak=speakRaw(plain(p.say),slow?0.7:0.9,function(){
+      if(my!==run)return;
+      var st=$('.sd-st',box),bar=$('.sd-bar i',box);if(!st||!bar)return;
+      st.textContent='Your turn. Say it out loud.';st.classList.add('go');
+      bar.style.transition=reduce?'none':'width '+gap+'ms linear';bar.getBoundingClientRect();bar.style.width='100%';
+      timer=setTimeout(function(){if(my!==run)return;idx++;if(idx>=queue.length)done();else play()},gap);
+    });
+  }
+  function done(){run++;on=false;box.innerHTML='<p class="final fc-done">Round done</p><p class="pi">'+queue.length+' lines shadowed. 明天再来一轮，或者换一组句子。</p><div class="fc-btns"><button class="btn solid" type="button" data-d="again">New round</button></div>'}
+  box.addEventListener('click',function(e){
+    var b=e.target.closest('[data-d]');if(!b)return;var d=b.dataset.d;
+    if(d==='start')play();
+    else if(d==='repeat')play();
+    else if(d==='slow'){slow=!slow;b.setAttribute('aria-pressed',String(slow));play()}
+    else if(d==='skip'){idx++;if(idx>=queue.length)done();else play()}
+    else if(d==='stop'){stop();idle()}
+    else if(d==='again')build();
+  });
+  build();return w;
+};
 WID.plan=function(){
-  var w=el('section','panel');w.dataset.nav='16-shift plan';
+  var w=el('section','panel');w.dataset.nav='20-shift plan';
   var total=PLAN.length*4;
-  w.innerHTML='<p class="eyebrow">The plan</p><h3 class="ph">Sixteen shifts to a stronger leader</h3><p class="pi">四周，每周四个班次，每个班次只练一件小事。不用按日期，做到了就打勾。小习惯累积起来，就是领导力。</p><div class="weeks">'+
+  w.innerHTML='<p class="eyebrow">The plan</p><h3 class="ph">Twenty shifts to a stronger leader</h3><p class="pi">四周，每周四个班次，每个班次只练一件小事。不用按日期，做到了就打勾。小习惯累积起来，就是领导力。</p><div class="weeks">'+
     PLAN.map(function(wk,i){return '<article class="rs"><div class="rs-top"><span class="rs-no" aria-hidden="true">'+(i+1)+'</span><div><h4>Week '+(i+1)+' · '+esc(wk.t)+'</h4><span class="w">'+esc(wk.zh)+'</span></div></div>'+
       wk.tasks.map(function(t,j){var k=i*4+j,id='pl-'+k;return '<label class="chk" for="'+id+'"><input type="checkbox" id="'+id+'" data-n="'+k+'"><span>'+esc(t[0])+'<small>'+esc(t[1])+'</small></span></label>'}).join('')+'</article>'}).join('')+
     '</div><div class="progress" aria-hidden="true"><i></i></div><div class="prow"><span class="cnt"></span><button class="btn sm" type="button" data-reset>Start over</button></div>';
@@ -1996,10 +2251,10 @@ WID.journal=function(){
 /* ---------------------------------------------------------------- CARDS */
 function card(p,showAct){
   var c=el('article','card t-'+p.tone);c.dataset.id=p.id;
-  c.innerHTML='<div class="card-top"><span class="chip c-'+p.tone+'">'+TONE[p.tone]+'</span>'+(showAct?'<span class="where">'+esc(p.actName)+'</span>':'')+'<span class="sp"></span>'+
+  c.innerHTML='<div class="card-top"><span class="chip c-'+p.tone+'">'+TONE[p.tone]+'</span>'+(showAct?'<span class="where">'+esc(p.actName)+'</span>':'')+'<span class="sp"></span>'+(TTS&&p.tone!=='x'?'<button type="button" class="ib" data-a="speak" aria-label="Hear this line" title="Hear it">'+ICON.speak+'</button>':'')+
     '<button type="button" class="ib star" data-a="star" aria-pressed="'+saved.has(p.id)+'" aria-label="Save this line" title="Save">'+ICON.star+'</button>'+
     '<button type="button" class="ib" data-a="copy" aria-label="Copy this line" title="Copy">'+ICON.copy+'</button></div>'+
-    '<p class="say">'+fmt(p.say)+'</p><p class="zh">'+esc(p.zh)+'</p>'+
+    '<p class="say">'+fmtp(p.say)+'</p><p class="zh">'+esc(p.zh)+'</p>'+
     '<details'+(S.notes?' open':'')+'><summary>'+(p.tone==='x'?'换成这样说':'Why it works')+'</summary><p>'+esc(p.why)+'</p></details>';
   return c;
 }
@@ -2007,7 +2262,7 @@ function group(a,g,gi){
   var s=el('section','sec');s.dataset.nav=g.t;
   s.innerHTML='<div class="gh"><h3>'+esc(g.t)+'</h3><span class="count mono">'+g.items.length+' lines</span></div><p class="gi">'+esc(g.intro)+'</p>'+(g.key?keyBlock(g.key):'')+'<div class="cards"></div>';
   var grid=$('.cards',s);
-  g.items.forEach(function(it,ii){var c=card(MAP[a.id+'-'+gi+'-'+ii],false);c.style.animationDelay=Math.min(ii,9)*40+'ms';grid.appendChild(c)});
+  g.items.forEach(function(it,ii){var c=card(MAP[it[4]||(a.id+'-'+gi+'-'+ii)],false);c.style.animationDelay=Math.min(ii,9)*40+'ms';grid.appendChild(c)});
   return s;
 }
 
@@ -2024,7 +2279,7 @@ function renderAct(a){
   head.innerHTML='<p class="act-no" aria-hidden="true">'+a.no+'</p><div class="act-title"><h2 class="act-name">'+esc(a.name)+'</h2><p class="act-en">Act '+a.no+' &middot; '+esc(a.en)+'</p></div><p class="act-lead">'+esc(a.lead)+'</p>';
   stage.appendChild(head);
   var sub=el('div','subnav');stage.appendChild(sub);
-  (a.top||[]).forEach(function(c){stage.appendChild(WID[c.w](c))});
+  (a.top||[]).forEach(function(c){if(c.w==='shadow'&&!TTS)return;stage.appendChild(WID[c.w](c))});
   (a.groups||[]).forEach(function(g,gi){stage.appendChild(group(a,g,gi))});
   var dl=a.id==='rehearse'?DLG:DLG.filter(function(d){return d.act===a.id});
   if(dl.length)stage.appendChild(WID.dialogue({nav:'Full scenes',items:dl}));
@@ -2034,11 +2289,12 @@ function renderAct(a){
 function renderResults(){
   var list=ALL.filter(function(p){
     if(S.saved&&!saved.has(p.id))return false;
+    if(S.core&&!CORE[p.id])return false;
     if(S.q&&(plain(p.say)+' '+p.zh+' '+p.why+' '+p.group).toLowerCase().indexOf(S.q)<0)return false;
     return true;
   });
   var head=el('div','res-head');
-  head.innerHTML='<p class="eyebrow">'+(S.saved?'Saved lines':'Search')+'</p><h2 class="act-name">'+(S.q?'&ldquo;'+esc(S.raw)+'&rdquo;':'Your deck')+'</h2><p class="act-lead" style="margin-top:8px">'+list.length+' '+(list.length===1?'line':'lines')+(S.saved&&!S.q?'. Tap the star on any card to add it here.':'')+'</p>';
+  head.innerHTML='<p class="eyebrow">'+(S.saved?'Saved lines':S.core?'Core 40':'Search')+'</p><h2 class="act-name">'+(S.q?'&ldquo;'+esc(S.raw)+'&rdquo;':(S.core?'The lines to know cold':'Your deck'))+'</h2><p class="act-lead" style="margin-top:8px">'+list.length+' '+(list.length===1?'line':'lines')+(S.saved&&!S.q?'. Tap the star on any card to add it here.':'')+'</p>';
   stage.appendChild(head);
   var lex=S.q&&!S.saved?LEX.filter(function(x){return (x[0]+' '+x[3]+' '+x[4]+' '+(x[5]||'')).toLowerCase().indexOf(S.q)>=0}):[];
   if(lex.length){var ls=el('section','sec');ls.innerHTML='<div class="gh"><h3>Lexicon</h3><span class="count mono">'+lex.length+(lex.length===1?' word':' words')+'</span></div><div class="lxlist">'+lex.map(lexRow).join('')+'</div>';stage.appendChild(ls)}
@@ -2053,18 +2309,19 @@ function renderResults(){
 }
 function render(){
   stage.innerHTML='';
-  var browsing=!(S.q||S.saved);
+  var browsing=!(S.q||S.saved||S.core);
   $$('.tab').forEach(function(t){t.setAttribute('aria-selected',String(browsing&&t.dataset.id===S.act))});
   if(browsing)renderAct(ACTS.filter(function(a){return a.id===S.act})[0]);else renderResults();
   $('#saved').textContent='Saved ('+saved.size+')';
   $('#saved').setAttribute('aria-pressed',String(S.saved));
+  $('#core').setAttribute('aria-pressed',String(S.core));
 }
 function toTop(){
   var y=stage.getBoundingClientRect().top+window.scrollY-bar.offsetHeight;
   if(window.scrollY>y)window.scrollTo({top:y,behavior:'auto'});
 }
 function setAct(id,scroll){
-  S.act=id;S.q='';S.raw='';S.saved=false;$('#q').value='';
+  S.act=id;S.q='';S.raw='';S.saved=false;S.core=false;$('#q').value='';
   try{history.replaceState(null,'','#'+id)}catch(e){}
   render();if(scroll)toTop();
 }
@@ -2083,6 +2340,7 @@ ACTS.forEach(function(a){
 stage.addEventListener('click',function(e){
   var btn=e.target.closest('button[data-a]');if(!btn)return;
   var c=btn.closest('.card'),p=MAP[c.dataset.id];
+  if(btn.dataset.a==='speak'){say(plain(p.say),btn);return}
   if(btn.dataset.a==='star'){
     if(saved.has(p.id)){saved.delete(p.id)}else{saved.add(p.id)}
     persist();btn.setAttribute('aria-pressed',String(saved.has(p.id)));
@@ -2095,7 +2353,8 @@ stage.addEventListener('click',function(e){
   }
 });
 $('#q').addEventListener('input',function(e){S.raw=e.target.value.trim();S.q=S.raw.toLowerCase();render()});
-$('#saved').addEventListener('click',function(){S.saved=!S.saved;render()});
+$('#saved').addEventListener('click',function(){S.saved=!S.saved;if(S.saved)S.core=false;render()});
+$('#core').addEventListener('click',function(){S.core=!S.core;if(S.core)S.saved=false;render()});
 $('#notes').addEventListener('click',function(){
   S.notes=!S.notes;$('#notes').setAttribute('aria-pressed',String(S.notes));
   $('#notes').textContent=S.notes?'Close all notes':'Open all notes';
@@ -2123,6 +2382,7 @@ LINES.unshift(['Scene','Manager · eyes up, no rush',`Before we move on, can I a
 LINES.splice(4,0,['Scene','Manager · warm, unhurried',`You're *right to expect better*. Let me look into it now.`]);
 LINES.push(['Scene','Manager · calm, not rushed',`Let me finish this point, and then I'll come straight to you.`]);
 LINES[0][0]='The Voice';LINES[1][0]='The Roster';LINES[2][0]='The Floor';LINES[3][0]='Standing Firm';LINES[4][0]='The Counter';LINES[5][0]='The Counter';LINES[6][0]='The Boardroom';LINES[7][0]='The Voice';
+LINES.push(['The Consult','Pharmacist · unhurried, eye contact',`Just so I know I explained it *clearly*, how will you take it at home?`]);
 LINES.unshift(['The Leader','Leader · calm, eyes up',`Clarity is kindness. Here's exactly what *good* looks like today.`]);
 LINES.forEach(function(l,k){l[0]='Scene '+(k+1)+' of '+LINES.length+' · '+l[0]});
 var li=0,lt=0,dots=$('#dots'),sub=$('#sub'),who=$('#who'),scn=$('#scn');
