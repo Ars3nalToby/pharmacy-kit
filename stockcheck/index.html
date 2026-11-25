@@ -1,5 +1,5 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style><link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" content="#0a6b60"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="StockCheck"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><link rel="apple-touch-icon" href="apple-touch-icon.png"><link rel="icon" href="icon-192.png"><style>#kitHome{position:fixed;left:16px;bottom:calc(78px + env(safe-area-inset-bottom,0px));z-index:56;width:44px;height:44px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:var(--surface,#fff);color:var(--accent,#0a6b60);border:1px solid var(--line,#d6dfdd);box-shadow:0 6px 18px rgba(0,0,0,.18);text-decoration:none;-webkit-tap-highlight-color:transparent;transition:transform .15s}#kitHome:active{transform:scale(.92)}@media print{#kitHome{display:none}}</style></head><body>
-<title>StockCheck v3</title>
+<title>StockCheck v4</title>
 <meta name="description" content="Store-level pharmacy stock and expiry checks on your own phone: photograph packs, read GS1 batch and expiry, catch short-dated stock.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -293,6 +293,31 @@ button.stat.linkstat:hover { border-color: var(--muted); }
 button.datachip { cursor: pointer; font: inherit; font-size: .8rem; }
 .thumbbtn { padding: 0; border: 0; background: none; cursor: zoom-in; border-radius: 8px; flex: none; }
 .bigthumb { grid-column: 1 / -1; width: 100%; max-width: 420px; border-radius: 10px; border: 1px solid var(--line); }
+
+/* v4: live camera. Only the square in the middle is read, so packs either side on the shelf are ignored. */
+.live { position: relative; border-radius: 14px; overflow: hidden; background: #000; aspect-ratio: 3 / 4; max-height: 62vh; width: 100%; border: 3px solid transparent; transition: border-color .15s; }
+@media (min-width: 760px) { .live { aspect-ratio: 4 / 3; } }
+.live video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
+.live .reticle { position: absolute; left: 50%; top: 50%; width: 62%; aspect-ratio: 1; transform: translate(-50%, -50%); border-radius: 14px; box-shadow: 0 0 0 9999px rgba(0, 0, 0, .38); pointer-events: none; }
+@media (min-width: 760px) { .live .reticle { width: auto; height: 62%; } }
+.live .reticle i { position: absolute; width: 28px; height: 28px; border: 4px solid #fff; }
+.live .reticle i:nth-child(1) { left: -2px; top: -2px; border-right: 0; border-bottom: 0; border-top-left-radius: 14px; }
+.live .reticle i:nth-child(2) { right: -2px; top: -2px; border-left: 0; border-bottom: 0; border-top-right-radius: 14px; }
+.live .reticle i:nth-child(3) { left: -2px; bottom: -2px; border-right: 0; border-top: 0; border-bottom-left-radius: 14px; }
+.live .reticle i:nth-child(4) { right: -2px; bottom: -2px; border-left: 0; border-top: 0; border-bottom-right-radius: 14px; }
+.live .lstatus { position: absolute; left: 10px; right: 10px; top: 10px; display: flex; gap: 8px; align-items: center; justify-content: space-between; color: #fff; font-weight: 600; font-size: .9rem; text-shadow: 0 1px 3px rgba(0,0,0,.6); }
+.live .lstatus .count { font-family: var(--f-display); font-stretch: 80%; font-size: 1.4rem; font-variant-numeric: tabular-nums; }
+.live .lctl { position: absolute; left: 10px; right: 10px; bottom: 10px; display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
+.live .lctl .btn { background: rgba(0,0,0,.55); color: #fff; border-color: rgba(255,255,255,.35); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); min-height: 44px; }
+.live .lctl .btn[aria-pressed="true"] { background: #fff; color: #000; }
+.live.ok { border-color: var(--ok); } .live.warn { border-color: #e8a317; } .live.bad { border-color: #d92d20; }
+.live .stop { position: absolute; inset: 0; display: grid; place-content: center; gap: 12px; padding: 20px; text-align: center; color: #fff; background: rgba(150, 20, 12, .9); }
+.live .stop.review { background: rgba(10, 60, 54, .9); }
+.live .stop strong { font-family: var(--f-display); font-stretch: 80%; font-size: 1.9rem; letter-spacing: .02em; line-height: 1.1; }
+.live .stop .btn { justify-self: center; min-width: 170px; }
+.live .idle { position: absolute; inset: 0; display: grid; place-content: center; gap: 12px; padding: 20px; text-align: center; color: #fff; }
+.live .idle .btn { justify-self: center; }
+.live .idle p { color: rgba(255,255,255,.8); font-size: .9rem; max-width: 34ch; }
 
 </style>
 <div class="wrap"><header class="top" id="hdr"></header></div>
@@ -974,6 +999,13 @@ button.datachip { cursor: pointer; font: inherit; font-size: .8rem; }
     }
     for (const k in s.people) s.people[k].rate = pct(s.people[k].ok, s.people[k].photos);
 
+    // Live camera: how fast packs go past the camera. gap = ms since the previous live read
+    // in the same session (gaps over 2 minutes are breaks, not scanning time).
+    const live = attempts.filter((a) => a.method === 'live' && a.outcome === 'read');
+    s.liveReads = live.length;
+    s.liveMedianGap = (() => { const m = median(live.map((a) => a.gap).filter((g) => g != null && g < 120000)); return m == null ? null : Math.round(m / 100) / 10; })();
+    s.liveDataMatrix = pct(live.filter((a) => a.kind === 'datamatrix').length, live.length);
+
     // Throughput from counted lines: packs per minute of active counting (gaps over 10 min are breaks).
     const times = (counts || []).map((c) => Date.parse(c.at)).filter(isFinite).sort((a, b) => a - b);
     let active = 0;
@@ -1029,10 +1061,10 @@ button.datachip { cursor: pointer; font: inherit; font-size: .8rem; }
 (function (root) {
   'use strict';
 
-  function makeReader(ZXing, formats) {
+  function makeReader(ZXing, formats, quick) {
     const hints = new Map();
     hints.set(ZXing.DecodeHintType.POSSIBLE_FORMATS, formats);
-    hints.set(ZXing.DecodeHintType.TRY_HARDER, true);
+    if (!quick) hints.set(ZXing.DecodeHintType.TRY_HARDER, true);
     const reader = new ZXing.MultiFormatReader();
     reader.setHints(hints);
     return reader;
@@ -1192,7 +1224,30 @@ button.datachip { cursor: pointer; font: inherit; font-size: .8rem; }
     return g;
   }
 
-  const api = { decodeGray, decodeGrayAsync, rgbaToGray, imageQuality };
+  /* Live camera: one cheap pass per video frame (the photo search above is far too slow
+     to run 5–8 times a second). The 2D reader alternates binarizers between frames,
+     because each one copes better with different lighting. Readers are reused. */
+  let fastReaders = null;
+  function decodeFast(ZXing, gray, w, h, frameNo) {
+    if (!fastReaders || fastReaders.Z !== ZXing) {
+      const B = ZXing.BarcodeFormat;
+      fastReaders = { Z: ZXing, dm: makeReader(ZXing, [B.DATA_MATRIX], true), lin: makeReader(ZXing, [B.EAN_13, B.EAN_8, B.UPC_A, B.CODE_128], true) };
+    }
+    const v = { name: 'live', s: 1 };
+    const bz = (frameNo || 0) % 2 ? 'global' : 'hybrid';
+    let r = tryDecode(ZXing, fastReaders.dm, gray, w, h, bz);
+    if (r) return [result(ZXing, r, v)];
+    if ((frameNo || 0) % 3 === 2) {
+      // Every third frame also tries a padded copy: codes right at the edge of the frame lack a quiet zone
+      const pd = pad(gray, w, h, 12);
+      r = tryDecode(ZXing, fastReaders.dm, pd.gray, pd.w, pd.h, 'hybrid');
+      if (r) return [result(ZXing, r, v)];
+    }
+    r = tryDecode(ZXing, fastReaders.lin, gray, w, h, 'hybrid');
+    return r ? [result(ZXing, r, v)] : [];
+  }
+
+  const api = { decodeGray, decodeGrayAsync, decodeFast, rgbaToGray, imageQuality };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.SCDecode = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
@@ -1211,7 +1266,7 @@ window.DEMO_PHOTO = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAkG
   const KEY = 'stockcheck.v1';            // same key as v1 so existing data migrates in place
   const THUMB_KEY = 'stockcheck.thumbs.v1';
   const MAX_THUMBS = 120;
-  const ZXING_URL = 'https://unpkg.com/@zxing/library@0.21.3/umd/index.min.js';
+  const ZXING_URL = 'vendor/zxing-0.21.3.min.js'; // self-hosted: works offline, no third-party script
 
   const $ = (s, el) => (el || document).querySelector(s);
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -1381,6 +1436,7 @@ window.DEMO_PHOTO = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAkG
     if (!(a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName))) renderView();
   })();
   const canAskClaude = () => !!(caps.sample && caps.images);
+  const LIVE_OK = !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
 
   /* ================= Shell ================= */
 
@@ -1388,14 +1444,16 @@ window.DEMO_PHOTO = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAkG
   let tab = (location.hash || '').slice(1);
   if (tab === 'data') tab = 'settings';
   if (!TABS.some((t) => t[0] === tab)) tab = 'today';
-  const ui = { method: 'photo', confirm: null, current: null, photo: null, searchQuery: '', recall: '', showPulled: false, fileFallback: null };
+  const ui = { method: state.settings.captureMethod || (LIVE_OK ? 'live' : 'photo'), confirm: null, current: null, photo: null, searchQuery: '', recall: '', showPulled: false, fileFallback: null };
 
   function toTop() {
     try { window.scrollTo({ top: 0 }); } catch (e) { /* ignore */ }
     try { const h = $('#hdr'); if (h) h.scrollIntoView({ block: 'start' }); } catch (e) { /* ignore */ }
   }
   function setTab(t) {
+    if (t !== 'scan' && (live.running || live.starting)) stopLive(true);
     tab = t; renderNav(); renderView(); toTop();
+    if (t === 'scan' && ui.method === 'live') startLive();
     if (t === 'scan') { preloadZXing(); setTimeout(() => { if (ui.method === 'scanner') { const i = $('#scanInput'); if (i) i.focus(); } }, 50); }
   }
   function expiryCounts() {
@@ -1433,12 +1491,12 @@ window.DEMO_PHOTO = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAkG
   function viewToday() {
     const lines = state.round.lines;
     if (!state.products.length && !lines.length) {
-      return '<section class="panel welcome"><span class="eyebrow">Store-level checks on your own phone</span><h2>Photograph a pack to start</h2>' +
+      return '<section class="panel welcome"><span class="eyebrow">Store-level checks on your own phone</span><h2>Scan a pack to start</h2>' +
         '<ol class="steps"><li><b>Set your name</b> under Settings, so reports show who checked what.</li>' +
-        '<li><b>Photograph each pack</b> with the small square code in frame. Batch and expiry come straight from that code.</li>' +
+        '<li><b>Hold each pack up to the camera</b> with the small square code inside the box. Batch and expiry come straight from that code, and expired packs stop the scan with an alarm.</li>' +
         '<li><b>Open Expiry</b> for anything expired or short-dated, and mark it as pulled once it is off the shelf.</li></ol>' +
         '<p class="muted small">Nothing from your dispensing or POS system is used. Products are learned from the barcodes on the packs, and everything stays on this phone.</p>' +
-        '<div class="btns"><button class="btn primary" data-act="openCamera">' + ICON.camera + 'Take the first photo</button><button class="btn" data-act="demoPhoto">Try a sample photo</button></div></section>';
+        '<div class="btns"><button class="btn primary" data-act="openCamera">' + ICON.camera + (ui.method === 'live' ? 'Start scanning' : 'Take the first photo') + '</button><button class="btn" data-act="demoPhoto">Try a sample photo</button></div></section>';
     }
     const t = today();
     const todays = lines.filter((l) => SC.todayIso(l.at) === t);
@@ -1450,12 +1508,14 @@ window.DEMO_PHOTO = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAkG
       '<button class="stat linkstat" data-act="tab" data-tab="expiry"><span class="v num ' + (ec.expired ? 'bad' : 'good') + '">' + ec.expired + '</span><span class="l">Expired batches on the shelf</span></button>' +
       '<button class="stat linkstat" data-act="tab" data-tab="expiry"><span class="v num ' + (ec.soon ? 'warn' : 'good') + '">' + ec.soon + '</span><span class="l">Short-dated (≤' + state.settings.soonDays + ' days)</span></button></div>';
     html += '<section class="panel" id="checkNext" aria-label="Check next"><div class="panel-head"><div><h2>Check next</h2><p class="muted small">Expired stock still on the shelf first, then short-dated batches, high-risk lines and anything not checked for a while.</p></div>' +
-      '<button class="btn small primary" data-act="openCamera">' + ICON.camera + 'Photo</button></div>';
+      '<button class="btn small primary" data-act="openCamera">' + ICON.camera + (ui.method === 'live' ? 'Scan' : 'Photo') + '</button></div>';
     if (!plan.length) html += '<div class="empty"><strong>Nothing urgent.</strong><span>Every product you have seen is fine or was checked today. Photograph anything else you want to add.</span></div>';
     else html += '<div class="list">' + plan.map((x, i) => '<div class="item"><div style="display:flex;gap:10px;min-width:0"><span class="rank num">' + (i + 1) + '</span><div style="min-width:0;display:grid;gap:4px"><div class="name">' + esc(x.product.name) + '</div>' +
       '<div class="chips">' + x.reasons.map((r) => '<span class="chip ' + r.tone + '">' + esc(r.text) + '</span>').join('') + '</div></div></div>' +
       '<div class="side"><button class="btn small" data-act="checkProduct" data-id="' + esc(x.product.id) + '">Check</button></div></div>').join('') + '</div>';
     html += '</section>';
+    const lb = state.settings.lastBackupAt;
+    if ((lines.length || state.history.length) && (!lb || Date.now() - Date.parse(lb) > 7 * 864e5)) html += '<div class="banner"><div><b>' + (lb ? 'Last backup ' + fmtDate(lb) + '.' : 'No backup yet.') + '</b> Your checks are saved only on this phone. <button class="link" data-act="backup">Save a backup now</button></div></div>';
     const unnamed = state.products.filter((p) => isUnnamed(p) && lines.some((l) => l.productId === p.id));
     if (unnamed.length) html += '<div class="banner"><div><b>' + plural(unnamed.length, 'product') + ' still need' + (unnamed.length === 1 ? 's' : '') + ' a name.</b> Tap one below to name it, so Expiry and recalls read clearly.</div></div>';
     const recent = lines.slice().sort((a, b) => isUnnamed(prod(b.productId)) - isUnnamed(prod(a.productId))).slice(0, 4);
@@ -1475,7 +1535,7 @@ window.DEMO_PHOTO = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAkG
   function viewScan() {
     const s = state.settings;
     return '<div class="grid2"><div class="view" style="gap:16px"><section class="panel"><div class="panel-head"><h2>Capture</h2>' +
-      '<div class="seg" role="group" aria-label="Capture method">' + [['photo', 'Photo'], ['scanner', 'Scanner'], ['search', 'Search']].map(([k, l]) => '<button type="button" data-act="method" data-m="' + k + '" aria-pressed="' + (ui.method === k) + '">' + l + '</button>').join('') + '</div></div>' +
+      '<div class="seg" role="group" aria-label="Capture method">' + [['live', 'Live'], ['photo', 'Photo'], ['scanner', 'Scanner'], ['search', 'Search']].map(([k, l]) => '<button type="button" data-act="method" data-m="' + k + '" aria-pressed="' + (ui.method === k) + '">' + l + '</button>').join('') + '</div></div>' +
       '<div id="captureBody" class="capture"></div>' +
       '<div style="display:flex;gap:10px;align-items:end;flex-wrap:wrap;justify-content:space-between">' +
       '<div class="seg" role="group" aria-label="Scan mode"><button type="button" data-act="mode" data-m="each" aria-pressed="' + (s.scanMode === 'each') + '">Each scan = 1 pack</button><button type="button" data-act="mode" data-m="qty" aria-pressed="' + (s.scanMode === 'qty') + '">Enter quantity</button></div>' +
@@ -1484,6 +1544,11 @@ window.DEMO_PHOTO = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAkG
   }
   function renderCapture() {
     const el = $('#captureBody'); if (!el) return;
+    if (ui.method === 'live') {
+      el.innerHTML = liveHtml() + '<p class="muted small">Only the code inside the box is read, so packs beside it on the shelf are ignored. To count identical packs, take each one out of the box before showing the next, or switch to “Enter quantity”.</p>';
+      mountLive();
+      return;
+    }
     if (ui.method === 'photo') {
       let h = '<label class="shot" for="photoInput">' + ICON.camera + '<strong>Photograph the pack</strong><span class="muted small">Fill about a hand’s width with the small square code. Tap the screen on the code to focus first.</span>' +
         '<input id="photoInput" type="file" accept="image/*" capture="environment"></label>' +
@@ -1617,7 +1682,7 @@ window.DEMO_PHOTO = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAkG
     const dup = fields.serial && fields.gtin ? state.round.lines.find((l) => l.gtin === fields.gtin && l.serial === fields.serial) : null;
     ui.current = {
       productId: pid, gtin: fields.gtin || (pid && prod(pid).gtin) || '', batch: fields.batch || '', expiry: fields.expiry || '', serial: fields.serial || '',
-      qty: fields.qty || 1, source, warnings: fields.warnings || [], duplicate: dup || null, lineId: null, aiFilled: false,
+      qty: fields.qty || 1, source, warnings: fields.warnings || [], duplicate: dup || null, lineId: null, aiFilled: false, snap: fields.snap || null,
     };
     const clean = pid && !dup && !(fields.warnings || []).length && source !== 'manual' && source !== 'ai';
     if (state.settings.scanMode === 'each' && clean) commit(true);
@@ -1643,7 +1708,7 @@ window.DEMO_PHOTO = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAkG
     if (q) cur.qty = Math.max(0, Math.round(Number(q.value) || 0));
   }
   function needsEvidence(l) {
-    if (l.source !== 'photo' && l.source !== 'ai') return false;
+    if (l.source !== 'photo' && l.source !== 'ai' && l.source !== 'live') return false;
     const es = SC.expiryStatus(l.expiry, null, state.settings.soonDays);
     return !l.expiry || es.tone === 'bad' || es.tone === 'warn' || l.source === 'ai';
   }
@@ -1654,13 +1719,15 @@ window.DEMO_PHOTO = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAkG
     const loc = $('#locInput'); if (loc) state.settings.lastLocation = loc.value.trim();
     const p = prod(cur.productId);
     const l = { id: uid(), productId: cur.productId, gtin: cur.gtin || p.gtin || '', batch: cur.batch, expiry: cur.expiry, serial: cur.serial, qty: cur.qty, location: state.settings.lastLocation || '', at: new Date().toISOString(), source: cur.source, who: state.settings.who || '' };
-    if (needsEvidence(l) && ui.photo && ui.photo.canvas) l.thumb = addThumb(ui.photo.canvas);
+    const ev = cur.snap || (ui.photo && ui.photo.canvas);
+    if (needsEvidence(l) && ev) l.thumb = addThumb(ev);
     state.round.lines.push(l);
     p.lastChecked = today();
     cur.lineId = l.id;
     save(); beep(true);
     renderNav(); renderCard(); renderRound(); refocusScanner();
-    toast('Saved ' + l.qty + ' × ' + (isUnnamed(p) ? 'unnamed product' : p.name), () => removeLine(l.id));
+    if (live.stop && live.stop.kind === 'review') { live.stop = null; live.lastSeen = Date.now(); live.count += l.qty; renderLive(); }
+    if (cur.source !== 'live') toast('Saved ' + l.qty + ' × ' + (isUnnamed(p) ? 'unnamed product' : p.name), () => removeLine(l.id));
   }
   function refocusScanner() {
     if (ui.method !== 'scanner') return;
@@ -1672,7 +1739,8 @@ window.DEMO_PHOTO = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAkG
     readCardFields();
     const l = state.round.lines.find((x) => x.id === cur.lineId); if (!l) return;
     l.batch = cur.batch; l.expiry = cur.expiry; l.qty = cur.qty;
-    if (!l.thumb && needsEvidence(l) && ui.photo && ui.photo.canvas) l.thumb = addThumb(ui.photo.canvas);
+    const ev = cur.snap || (ui.photo && ui.photo.canvas);
+    if (!l.thumb && needsEvidence(l) && ev) l.thumb = addThumb(ev);
     save(); renderNav(); renderRound();
     const t = $('#card .tally'); if (t) t.outerHTML = tallyHtml(cur.productId);
   }
@@ -1682,6 +1750,230 @@ window.DEMO_PHOTO = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAkG
     state.round.lines = state.round.lines.filter((x) => x.id !== id);
     if (ui.current && ui.current.lineId === id) ui.current = null;
     save(); rerender();
+  }
+
+  /* --- live camera (v4): the camera stays open, each pack in the box is read and counted by itself --- */
+
+  const LIVE_SIDE = 640;          // decode the box at most this many pixels wide
+  const LIVE_FORGET_MS = 1000;    // the same code must leave the box this long before it counts again
+  const live = { stream: null, track: null, video: null, canvas: null, running: false, starting: false, timer: 0, wait: 90, frame: 0, busy: false,
+    lastText: '', lastSeen: 0, lastReadAt: 0, count: 0, msg: '', err: '', stop: null, torch: false, canTorch: false, zoom: 1, zoomMin: 1, zoomMax: 1,
+    native: null, wake: null, flashT: 0, resumeOnShow: false };
+
+  function liveVideo() {
+    if (!live.video) {
+      const v = document.createElement('video');
+      v.setAttribute('playsinline', ''); v.setAttribute('muted', ''); v.muted = true; v.playsInline = true; v.autoplay = true; v.id = 'liveVideo';
+      live.video = v;
+    }
+    return live.video;
+  }
+  function liveHtml() {
+    const tone = live.stop ? (live.stop.kind === 'expired' ? ' bad' : ' ok') : '';
+    let h = '<div class="live' + tone + '" id="live"><div id="liveSlot" style="position:absolute;inset:0"></div>';
+    if (live.running) {
+      h += '<div class="reticle" aria-hidden="true"><i></i><i></i><i></i><i></i></div>' +
+        '<div class="lstatus"><span id="liveMsg" aria-live="polite">' + esc(live.msg || 'Hold the small square code inside the box') + '</span><span class="count num" id="liveCount" title="Packs counted since the camera started">' + live.count + '</span></div>' +
+        '<div class="lctl">' + (live.canTorch ? '<button type="button" class="btn small" data-act="liveTorch" aria-pressed="' + live.torch + '">Torch</button>' : '') +
+        (live.zoomMax >= 1.9 ? '<button type="button" class="btn small" data-act="liveZoom">Zoom ' + live.zoom + '×</button>' : '') +
+        '<button type="button" class="btn small" data-act="liveStop">Stop camera</button></div>';
+      if (live.stop) h += liveStopHtml();
+    } else {
+      h += '<div class="idle">' + (live.starting
+        ? '<span class="spin" style="justify-self:center;width:22px;height:22px"></span><p>Starting the camera…</p>'
+        : '<p>' + esc(live.err || 'Hold each pack so its small square code sits inside the box. It is read and counted by itself, with a beep.') + '</p><button type="button" class="btn primary" data-act="liveStart">' + ICON.camera + (live.err ? 'Try again' : 'Start camera') + '</button>') + '</div>';
+    }
+    return h + '</div>';
+  }
+  function liveStopHtml() {
+    const s = live.stop;
+    if (s.kind === 'expired') {
+      return '<div class="stop" role="alert"><strong>EXPIRED</strong><span>' + esc(s.name) + '<br>Batch <span class="mono">' + esc(s.batch || '—') + '</span> · Exp ' + esc(fmtExp(s.expiry)) + '</span>' +
+        '<span class="small">Saved, with a photo, to the Expiry list. Take this pack off the shelf.</span>' +
+        '<button type="button" class="btn primary" data-act="liveResume" data-pull="1">Pulled it · keep scanning</button><button type="button" class="btn small" data-act="liveResume" style="background:transparent;color:#fff;border-color:rgba(255,255,255,.5)">Leave it for now</button></div>';
+    }
+    return '<div class="stop review" role="status"><strong>Check this pack</strong><span>' + esc(s.text) + '</span><button type="button" class="btn primary" data-act="liveResume">' + esc(s.btn || 'Keep scanning') + '</button></div>';
+  }
+  function mountLive() {
+    const slot = $('#liveSlot'); if (!slot || !live.running) return;
+    const v = liveVideo();
+    if (v.parentNode !== slot) slot.appendChild(v);
+    v.play().catch(() => {});
+  }
+  function renderLive() {
+    const box = $('#live'); if (!box) return;
+    box.outerHTML = liveHtml(); mountLive();
+  }
+  function setLiveMsg(t) { live.msg = t; const m = $('#liveMsg'); if (m) m.textContent = t; }
+  function updateLiveCount() { const c = $('#liveCount'); if (c) c.textContent = live.count; }
+  function flash(cls) {
+    const b = $('#live'); if (!b || live.stop) return;
+    b.classList.remove('ok', 'warn', 'bad'); b.classList.add(cls);
+    clearTimeout(live.flashT);
+    live.flashT = setTimeout(() => { const x = $('#live'); if (x && !live.stop) x.classList.remove(cls); }, 550);
+  }
+  function audioUnlock() { try { audio = audio || new (window.AudioContext || window.webkitAudioContext)(); if (audio.state === 'suspended') audio.resume(); } catch (e) { /* no sound */ } }
+  function alarm() {
+    beep(false); setTimeout(() => beep(false), 320); setTimeout(() => beep(false), 640);
+    try { if (navigator.vibrate) navigator.vibrate([300, 120, 300, 120, 300]); } catch (e) { /* ignore */ }
+  }
+  async function wakeOn() {
+    try { if ('wakeLock' in navigator && !live.wake) { live.wake = await navigator.wakeLock.request('screen'); live.wake.addEventListener('release', () => { live.wake = null; }); } } catch (e) { live.wake = null; }
+  }
+  function wakeOff() { try { if (live.wake) live.wake.release(); } catch (e) { /* ignore */ } live.wake = null; }
+
+  function cameraError(e) {
+    const n = e && e.name;
+    if (n === 'NotAllowedError' || n === 'SecurityError') return 'Camera access is blocked for StockCheck. On iPhone: Settings → Safari → Camera → Allow (or long-press the app icon and check its settings), then tap Try again. Photo mode still works meanwhile.';
+    if (n === 'NotFoundError' || n === 'OverconstrainedError') return 'No camera was found on this device. Use Photo or Scanner instead.';
+    if (n === 'NotReadableError') return 'Another app is using the camera. Close it, then tap Try again.';
+    return 'The camera could not start' + (n ? ' (' + n + ')' : '') + '. Use Photo instead.';
+  }
+  async function startLive() {
+    if (live.running || live.starting) return;
+    if (!LIVE_OK) { live.err = 'This browser cannot open a live camera here. Use Photo instead: it reads the same codes.'; renderLive(); return; }
+    live.starting = true; live.err = ''; renderLive();
+    audioUnlock();
+    loadZXing().catch(() => {});
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } } });
+      if (tab !== 'scan' || ui.method !== 'live') { stream.getTracks().forEach((t) => t.stop()); live.starting = false; return; }
+      live.stream = stream; live.track = stream.getVideoTracks()[0];
+      let c = {};
+      try { c = (live.track.getCapabilities && live.track.getCapabilities()) || {}; } catch (e) { c = {}; }
+      live.canTorch = !!c.torch; live.torch = false;
+      live.zoomMin = (c.zoom && c.zoom.min) || 1; live.zoomMax = c.zoom && c.zoom.max ? Math.min(c.zoom.max, 3) : 1; live.zoom = 1;
+      if (Array.isArray(c.focusMode) && c.focusMode.includes('continuous')) live.track.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }).catch(() => {});
+      liveVideo().srcObject = stream;
+      Object.assign(live, { running: true, starting: false, stop: null, msg: '', count: 0, lastText: '', lastSeen: 0, lastReadAt: 0, frame: 0 });
+      renderLive();
+      wakeOn();
+      loop();
+    } catch (e) {
+      live.starting = false; live.running = false; live.err = cameraError(e);
+      renderLive();
+    }
+  }
+  function stopLive(quiet) {
+    clearTimeout(live.timer); live.timer = 0;
+    if (live.stream) live.stream.getTracks().forEach((t) => { try { t.stop(); } catch (e) { /* ignore */ } });
+    Object.assign(live, { stream: null, track: null, running: false, starting: false, stop: null, busy: false });
+    if (live.video) { try { live.video.pause(); live.video.srcObject = null; } catch (e) { /* ignore */ } }
+    wakeOff();
+    if (!quiet) renderLive();
+  }
+  function loop() {
+    clearTimeout(live.timer);
+    if (!live.running) return;
+    live.timer = setTimeout(async () => {
+      if (!live.running) return;
+      const v = live.video;
+      if (live.stop || live.busy || document.hidden || !v || v.readyState < 2 || !v.videoWidth) { loop(); return; }
+      live.busy = true;
+      try { const res = await liveDecodeFrame(v); if (res && live.running && !live.stop) onLiveRead(res); }
+      catch (e) { /* skip this frame */ }
+      live.busy = false;
+      loop();
+    }, live.wait);
+  }
+  // The box on screen, in video pixels. object-fit: cover crops the video, so work out the visible part first.
+  function liveBox(vw, vh) {
+    const el = live.video.getBoundingClientRect();
+    const s = Math.max(el.width / vw, el.height / vh) || 1;
+    const side = Math.round(Math.min(el.width / s, el.height / s) * 0.72); // a little larger than the drawn box, to be forgiving
+    return { x: Math.round((vw - side) / 2), y: Math.round((vh - side) / 2), w: side, h: side };
+  }
+  let liveDetector = null;
+  async function liveNative(c) {
+    if (live.native === false) return null;
+    if (!('BarcodeDetector' in window)) { live.native = false; return null; }
+    try {
+      if (!liveDetector) {
+        const sup = await window.BarcodeDetector.getSupportedFormats();
+        if (!sup.includes('data_matrix')) { live.native = false; return null; }
+        liveDetector = new window.BarcodeDetector({ formats: ['data_matrix', 'ean_13', 'ean_8', 'upc_a', 'code_128'].filter((f) => sup.includes(f)) });
+        live.native = true;
+      }
+      const found = await liveDetector.detect(c);
+      if (!found.length) return null;
+      found.sort((a, b) => (b.format === 'data_matrix') - (a.format === 'data_matrix'));
+      return { text: found[0].rawValue, format: found[0].format };
+    } catch (e) { live.native = false; return null; }
+  }
+  async function liveDecodeFrame(v) {
+    const vw = v.videoWidth, vh = v.videoHeight, r = liveBox(vw, vh);
+    const f = Math.min(1, LIVE_SIDE / r.w);
+    const c = live.canvas || (live.canvas = document.createElement('canvas'));
+    c.width = Math.round(r.w * f); c.height = Math.round(r.h * f);
+    const ctx = c.getContext('2d', { willReadFrequently: true });
+    ctx.drawImage(v, r.x, r.y, r.w, r.h, 0, 0, c.width, c.height);
+    live.frame++;
+    const t0 = performance.now();
+    let out = await liveNative(c);
+    if (!out && live.native !== true && window.ZXing) {
+      const res = SCD.decodeFast(window.ZXing, SCD.rgbaToGray(ctx.getImageData(0, 0, c.width, c.height).data, c.width, c.height), c.width, c.height, live.frame);
+      if (res.length) out = res[0];
+    }
+    live.wait = Math.max(60, Math.min(250, Math.round((performance.now() - t0) * 1.2))); // slower phones get more breathing room
+    return out;
+  }
+  function liveSnapshot() {
+    const v = live.video; if (!v || !v.videoWidth) return null;
+    const f = Math.min(1, 1280 / Math.max(v.videoWidth, v.videoHeight));
+    const c = document.createElement('canvas'); c.width = Math.round(v.videoWidth * f); c.height = Math.round(v.videoHeight * f);
+    c.getContext('2d').drawImage(v, 0, 0, c.width, c.height);
+    return c;
+  }
+  function onLiveRead(res) {
+    const now = Date.now();
+    if (res.text === live.lastText && now - live.lastSeen < LIVE_FORGET_MS) { live.lastSeen = now; return; }
+    live.lastText = res.text; live.lastSeen = now;
+    const r = SC.parseGs1(res.text);
+    if (!r.fields.gtin) { setLiveMsg('That code is not a product barcode'); flash('warn'); return; }
+    const gap = live.lastReadAt ? now - live.lastReadAt : null; live.lastReadAt = now;
+    const before = state.round.lines.length;
+    startDraft(Object.assign({}, r.fields, { warnings: r.warnings.filter((w) => !/No GTIN|check digit/.test(w)), snap: liveSnapshot() }), 'live');
+    logAttempt({ method: 'live', outcome: 'read', gap, kind: /matrix/i.test(res.format || '') ? 'datamatrix' : 'linear', hasBatch: !!r.fields.batch, hasExpiry: !!r.fields.expiry });
+    const cur = ui.current, saved = state.round.lines.length > before;
+    const p = cur && cur.productId ? prod(cur.productId) : null;
+    const name = !p || isUnnamed(p) ? 'New product (name it later)' : p.name;
+    if (cur && cur.duplicate) { flash('warn'); setLiveMsg('Already counted: same serial number'); return; }
+    if (!saved) {
+      live.stop = { kind: 'review', text: state.settings.scanMode === 'qty' ? 'Type how many packs on the card below, then tap Add.' : 'Something on this pack needs a look. Check the card below, then tap Add.', btn: 'Skip it, keep scanning' };
+      renderLive();
+      setTimeout(() => { const c = $('#card'); if (c) c.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 60);
+      return;
+    }
+    live.count += cur.qty || 1; updateLiveCount();
+    const es = SC.expiryStatus(cur.expiry, null, state.settings.soonDays);
+    if (es.tone === 'bad') { alarm(); live.stop = { kind: 'expired', name, batch: cur.batch, expiry: cur.expiry, lineId: cur.lineId }; renderLive(); return; }
+    if (es.tone === 'warn') { flash('warn'); setTimeout(() => beep(true), 150); setLiveMsg('Short-dated · ' + name + ' · ' + fmtExp(cur.expiry)); return; }
+    flash('ok');
+    setLiveMsg(name + (cur.expiry ? ' · Exp ' + fmtExp(cur.expiry) : ' · no expiry in this code'));
+  }
+  function liveResume(pull) {
+    const s = live.stop; live.stop = null;
+    if (s && s.kind === 'expired' && pull && s.lineId) {
+      const l = state.round.lines.find((x) => x.id === s.lineId);
+      if (l) { l.removed = true; l.removedAt = new Date().toISOString(); save(); renderNav(); renderRound(); toast('Marked as pulled from the shelf', () => { l.removed = false; delete l.removedAt; save(); renderNav(); renderRound(); }); }
+    }
+    live.lastSeen = Date.now(); // the pack is probably still in front of the camera: it must leave the box before it can count again
+    setLiveMsg('');
+    renderLive();
+    const b = $('#live'); if (b) b.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }
+  async function liveTorch() {
+    if (!live.track) return;
+    const on = !live.torch;
+    try { await live.track.applyConstraints({ advanced: [{ torch: on }] }); live.torch = on; } catch (e) { toast('The torch cannot be switched from here on this phone'); }
+    const b = document.querySelector('[data-act="liveTorch"]'); if (b) b.setAttribute('aria-pressed', String(live.torch));
+  }
+  async function liveZoom() {
+    if (!live.track) return;
+    const steps = [1, 2, 3].filter((z) => z <= live.zoomMax + 0.01);
+    const z = steps[(steps.indexOf(live.zoom) + 1) % steps.length];
+    try { await live.track.applyConstraints({ advanced: [{ zoom: Math.max(live.zoomMin, z) }] }); live.zoom = z; } catch (e) { toast('Zoom is not available on this phone'); }
+    const b = document.querySelector('[data-act="liveZoom"]'); if (b) b.textContent = 'Zoom ' + live.zoom + '×';
   }
 
   /* --- photo pipeline --- */
@@ -1993,6 +2285,7 @@ window.DEMO_PHOTO = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAkG
       '<div class="stat"><span class="v num">' + (st.packsPerMinute == null ? '—' : st.packsPerMinute) + '</span><span class="l">Packs per minute while checking</span></div></div>';
     html += '<section class="panel"><div class="panel-head"><h2>This round</h2><span class="muted small">Since ' + fmtDate(state.round.startedAt) + '</span></div>' +
       '<p class="small">' + plural(st.packs, 'pack') + ' across ' + plural(new Set(state.round.lines.map((l) => l.productId)).size, 'product') + '. <b>' + ec.expired + '</b> expired and <b>' + ec.soon + '</b> short-dated batches still on the shelf.</p>' +
+      (st.liveReads ? '<p class="small muted">Live camera: ' + plural(st.liveReads, 'read') + (st.liveMedianGap != null ? ', median ' + st.liveMedianGap + 's between packs' : '') + (st.liveDataMatrix != null ? ', ' + st.liveDataMatrix + '% carried a 2D code' : '') + '.</p>' : '') +
       '<div class="btns"><button class="btn small" data-act="exportPacks">' + ICON.down + 'Packs CSV</button><button class="btn small" data-act="exportShort">' + ICON.down + 'Expired and short-dated CSV</button><button class="btn small" data-act="askFinish">Finish round</button></div>';
     if (ui.confirm === 'finish') html += '<div class="confirm neutral"><p><b>Finish this round?</b> Its packs move to history. They stay searchable in Expiry and recall lookup, and the next round starts empty.</p><div class="btns"><button class="btn primary" data-act="finishRound">Finish and start a new round</button><button class="btn" data-act="cancelConfirm">Keep going</button></div></div>';
     html += '</section>';
@@ -2026,8 +2319,8 @@ window.DEMO_PHOTO = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAkG
     return SC.toCsv([head].concat(rows));
   }
   function attemptsCsv() {
-    const head = ['Time', 'Who', 'Method', 'Result', 'Code type', 'Batch in code', 'Expiry in code', 'Read ms', 'Code size % of width', 'Sharpness', 'Brightness', 'Glare %', 'Photo px'];
-    return SC.toCsv([head].concat(state.attempts.map((a) => [a.at, a.who, a.method, a.outcome, a.kind, a.hasBatch ? 'Y' : 'N', a.hasExpiry ? 'Y' : 'N', a.ms, a.codeFrac == null ? '' : Math.round(a.codeFrac * 1000) / 10, a.sharpness, a.brightness, a.glare, a.w ? a.w + 'x' + a.h : ''])));
+    const head = ['Time', 'Who', 'Method', 'Result', 'Code type', 'Batch in code', 'Expiry in code', 'Read ms', 'Seconds since last live read', 'Code size % of width', 'Sharpness', 'Brightness', 'Glare %', 'Photo px'];
+    return SC.toCsv([head].concat(state.attempts.map((a) => [a.at, a.who, a.method, a.outcome, a.kind, a.hasBatch ? 'Y' : 'N', a.hasExpiry ? 'Y' : 'N', a.ms, a.gap == null ? '' : Math.round(a.gap / 100) / 10, a.codeFrac == null ? '' : Math.round(a.codeFrac * 1000) / 10, a.sharpness, a.brightness, a.glare, a.w ? a.w + 'x' + a.h : ''])));
   }
   function finishRound() {
     state.history.unshift({ id: state.round.id, startedAt: state.round.startedAt, finishedAt: new Date().toISOString(), lines: state.round.lines });
@@ -2050,12 +2343,12 @@ window.DEMO_PHOTO = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAkG
       '<label class="f">Short-dated means<select id="setSoon">' + [60, 90, 120, 180].map((d) => '<option value="' + d + '"' + (s.soonDays === d ? ' selected' : '') + '>' + d + ' days or less</option>').join('') + '</select></label></div>' +
       '<label class="f">High-risk keywords (comma separated)<textarea id="setKw" style="min-height:70px;font-family:var(--f-body);font-size:.9rem">' + esc(s.highRiskKeywords.join(', ')) + '</textarea></label>' +
       '<p class="muted small">Changes save as soon as you leave a field.</p></section>';
-    html += '<section class="panel"><div class="panel-head"><h2>Backup</h2><span class="muted small">' + (storageOk ? 'Saved on this phone' : 'This browser is not saving — keep a backup') + ' · ' + kb + ' KB</span></div>' +
+    html += '<section class="panel"><div class="panel-head"><h2>Backup</h2><span class="muted small">' + (storageOk ? 'Saved on this phone' + (storagePersisted ? ', protected from automatic clearing' : '') : 'This browser is not saving — keep a backup') + (s.lastBackupAt ? ' · last backup ' + fmtDate(s.lastBackupAt) : ' · no backup yet') + ' · ' + kb + ' KB</span></div>' +
       '<p class="muted small">Everything stays in this browser on this phone. Nothing is sent anywhere unless you tap a Claude button, which sends that one photo. Save a backup before clearing browser data or changing phones.</p>' +
       '<div class="btns"><button class="btn small" data-act="backup">' + ICON.down + 'Save backup</button><label class="btn small" for="restoreInput">Restore backup<input id="restoreInput" type="file" accept=".json,application/json" class="sr"></label><button class="btn small danger" data-act="askReset">Delete all data</button></div>';
     if (ui.confirm === 'reset') html += '<div class="confirm"><p><b>Delete everything on this phone?</b> All products, packs, rounds, evidence photos and the photo log are removed. Your name and settings stay. This cannot be undone.</p><div class="btns"><button class="btn danger" data-act="reset">Delete all data</button><button class="btn" data-act="cancelConfirm">Cancel</button></div></div>';
     html += '</section>';
-    html += '<section class="panel"><h3>How reading works</h3><p class="small muted">Photos are read on this phone. ' + ('BarcodeDetector' in window ? 'This browser has a built-in barcode reader, which is tried first. ' : '') + 'The fallback reader loads once from unpkg.com. Photos are not stored, except a small copy for expired, short-dated or Claude-read packs, kept as evidence (up to ' + MAX_THUMBS + ').' +
+    html += '<section class="panel"><h3>How reading works</h3><p class="small muted">Photos are read on this phone. ' + ('BarcodeDetector' in window ? 'This browser has a built-in barcode reader, which is tried first. ' : '') + 'The barcode reader is built into the app, so scanning works with no signal. Live mode reads only the box in the middle of the camera view. Photos are not stored, except a small copy for expired, short-dated or Claude-read packs, kept as evidence (up to ' + MAX_THUMBS + ').' +
       (caps.sample ? (canAskClaude() ? ' Claude photo reading is available here.' : ' Claude photo reading is not available in this view.') : '') + '</p></section>';
     return html;
   }
@@ -2125,10 +2418,15 @@ window.DEMO_PHOTO = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAkG
     const act = b.dataset.act, id = b.dataset.id;
     switch (act) {
       case 'tab': setTab(b.dataset.tab); break;
-      case 'method': ui.method = b.dataset.m; renderView(); setTimeout(() => { const i = $(ui.method === 'scanner' ? '#scanInput' : '#searchInput'); if (i) i.focus(); }, 30); break;
+      case 'method': ui.method = b.dataset.m; state.settings.captureMethod = ui.method; save(); if (ui.method !== 'live') stopLive(true); renderView(); if (ui.method === 'live') startLive(); setTimeout(() => { const i = $(ui.method === 'scanner' ? '#scanInput' : '#searchInput'); if (i) i.focus(); }, 30); break;
       case 'mode': state.settings.scanMode = b.dataset.m; save(); renderView(); break;
-      case 'openCamera': ui.method = 'photo'; setTab('scan'); setTimeout(() => { const i = $('#photoInput'); if (i) i.click(); }, 60); break;
-      case 'demoPhoto': demoPhoto(); break;
+      case 'openCamera': if (ui.method === 'live') { setTab('scan'); break; } ui.method = 'photo'; setTab('scan'); setTimeout(() => { const i = $('#photoInput'); if (i) i.click(); }, 60); break;
+      case 'demoPhoto': stopLive(true); demoPhoto(); break;
+      case 'liveStart': startLive(); break;
+      case 'liveStop': stopLive(); break;
+      case 'liveResume': liveResume(!!b.dataset.pull); break;
+      case 'liveTorch': liveTorch(); break;
+      case 'liveZoom': liveZoom(); break;
       case 'aiRead': aiRead(b.dataset.mode); break;
       case 'checkProduct': case 'pickProduct': {
         const p = prod(id); if (!p) break;
@@ -2178,7 +2476,7 @@ window.DEMO_PHOTO = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAkG
       }
       case 'ddAskClear': ui.confirm = 'ddclear'; renderView(); setTimeout(() => { const d = $('#ddPanel'); if (d) d.scrollIntoView({ block: 'center' }); }, 30); break;
       case 'ddClear': state.dd = { startedAt: null, witness: '', rows: {} }; ui.confirm = null; save(); renderView(); toast('DD check cleared'); break;
-      case 'backup': offerFile('stockcheck-backup-' + today() + '.json', JSON.stringify({ state, thumbs })); break;
+      case 'backup': state.settings.lastBackupAt = new Date().toISOString(); save(); if (tab === 'today') renderView(); offerFile('stockcheck-backup-' + today() + '.json', JSON.stringify({ state, thumbs })); break;
       case 'closeFallback': { ui.fileFallback = null; const fb = $('#fallback'); if (fb) fb.remove(); break; }
       case 'copyFallback': {
         const ta = $('#fallbackText');
@@ -2256,8 +2554,18 @@ window.DEMO_PHOTO = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAkG
     else if (t.id === 'setKw') { state.settings.highRiskKeywords = t.value.split(',').map((x) => x.trim().toLowerCase()).filter(Boolean); save(); toast('Keywords saved'); }
   });
 
+  // Phones stop the camera when the app goes to the background; pick it up again on return.
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) { if (live.running) { live.resumeOnShow = true; stopLive(true); } }
+    else if (live.resumeOnShow) { live.resumeOnShow = false; if (tab === 'scan' && ui.method === 'live') { renderLive(); startLive(); } }
+  });
+
+  // Ask the browser not to clear StockCheck's data when the phone runs low on space.
+  let storagePersisted = null;
+  try { if (navigator.storage && navigator.storage.persist) navigator.storage.persisted().then((p) => (p ? true : navigator.storage.persist())).then((g) => { storagePersisted = !!g; }).catch(() => {}); } catch (e) { /* ignore */ }
+
   // Test hook for the automated browser checks
-  window.__stockcheck = { get state() { return state; }, get thumbs() { return thumbs; }, handleRaw, setTab, batchGroups };
+  window.__stockcheck = { get state() { return state; }, get thumbs() { return thumbs; }, get live() { return live; }, handleRaw, setTab, batchGroups, onLiveRead };
 
   save(); // persist a migration straight away
   renderNav(); renderView();
