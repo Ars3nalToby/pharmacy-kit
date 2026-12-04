@@ -680,9 +680,54 @@ const DATA = [
   {r:"cust",rc:"r-cust",t:"I read statins wreck your muscles. My legs have been achy."},
   {r:"you",rc:"r-you",t:"Real muscle aches can happen, but they're less common than the headlines suggest, and there are good ways to manage it. When did the aches start relative to the tablet?"},
   {r:"cust",rc:"r-cust",t:"Hard to say, maybe a few weeks."},
-  {r:"you",rc:"r-you",t:"Worth mentioning to your GP — they can check a simple blood test and, if needed, adjust the dose or switch statins. What you must not ignore is severe pain with dark urine. Please don't just stop it without a chat first — the heart protection is the whole point."},
+  {r:"you",rc:"r-you",t:"Worth mentioning to your GP — they can check a simple blood test and, if needed, adjust the dose or switch statins. What you must not ignore is severe muscle pain with brown urine, like strong tea or cola. That means muscle is being damaged and it can affect the kidneys, so see a doctor the same day. Please don't just stop it without a chat first — the heart protection is the whole point."},
  ],
- key:["Don't stop it solo — flag to GP, who can test and adjust.","Red flag: severe muscle pain + dark urine → urgent review."]},
+ key:["Don't stop it solo — flag to GP, who can test and adjust.","Red flag: severe muscle pain + brown urine (strong tea / cola) = same-day doctor. Explain why: damaged muscle can hurt the kidneys."]},
+{cat:"Counselling",title:"Statin — the dark urine warning",scen:"Explaining WHY we mention brown urine (rhabdomyolysis)",
+ lines:[
+  {r:"you",rc:"r-you",t:"Most people are fine on this. If you get muscle aches you can't explain, tell your doctor. Very rarely, the muscles can get damaged, and when that happens, the damaged muscle goes into your urine and makes it turn brown, like strong tea or cola. That can affect your kidneys. So if you have bad muscle pain and your urine turns brown, go to a doctor straight away."},
+  {r:"cust",rc:"r-cust",t:"Why are you telling me about my urine?"},
+  {r:"you",rc:"r-you",t:"When muscle gets damaged, it breaks down and the kidneys have to clean it out of your blood. That's what turns the urine brown. We want to catch it early so the kidneys stay safe."},
+  {r:"cust",rc:"r-cust",t:"That sounds scary."},
+  {r:"you",rc:"r-you",t:"This is very rare. I mention it so you know the one sign that's important. Normal aches aren't dangerous, but brown urine with muscle pain means get checked quickly. It's just good to know."},
+  {r:"you",rc:"r-you",t:"And just so you don't worry for nothing: dark yellow urine, like apple juice, usually means you need more water. Brown with muscle pain is the one to worry about."},
+ ],
+ key:["Short version: 'Muscle aches, tell your doctor. Muscle pain with brown urine, like strong tea, see a doctor the same day. That's a sign the muscles are being damaged.'","Always give the WHY: damaged muscle goes into the urine and can hurt the kidneys. Without the reason, the warning sounds random.","Dark yellow (apple juice) = drink more water. Brown (strong tea / cola) + muscle pain = same-day doctor.","Say 'strong tea' as well as 'cola': many patients picture it more easily, and it avoids 'so I can't drink cola?'","Repeat the warning when risk rises: hard new exercise, dehydration or gastro, a new clarithromycin/erythromycin course with simvastatin or atorvastatin."]},
+
+{cat:"Quick handover",quick:true,title:"Statins — 2 Ws and 3 Ms",scen:"Atorvastatin, rosuvastatin, simvastatin, pravastatin",
+ points:[
+  "<b>Why</b> (adherence): \"Your numbers are good <i>because</i> of the tablet. If you stop, it usually goes back up within weeks. It's like an umbrella: it only works while you're holding it.\"",
+  "<b>When</b>: simvastatin, pravastatin, fluvastatin at night (short-acting; the liver makes most cholesterol overnight). Atorvastatin and rosuvastatin any time, same time each day.",
+  "<b>Muscles</b>: unexplained aches, tell the GP. Severe pain or brown urine (strong tea / cola) = see a doctor the same day, because damaged muscle can hurt the kidneys. Don't stop it alone: the GP can test, lower the dose or switch.",
+  "<b>Mixing</b>: avoid large amounts of grapefruit with simvastatin and atorvastatin. New clarithromycin or erythromycin? Check it. \"If a doctor gives you an antibiotic or antifungal, mention you're on a statin.\"",
+  "<b>Mum</b>: not in pregnancy. \"If you could become pregnant or are planning a pregnancy, talk to your doctor first.\"",
+  "<b>Rosuvastatin and Asian patients</b>: higher blood levels, so the Australian Crestor PI recommends a lower starting dose (5 mg). A 40 mg starting dose in a new Asian patient is worth a prescriber check.",
+  "<b>Combination products</b> (Vytorin, Atozet, Rosuzet): \"This one has a statin in it too.\" Same counselling.",
+  "<b>Daily life</b>: walk most days, less fried and fatty food, more vegetables, moderate alcohol. Keep the blood-test appointments.",
+  "<b>20-second refill</b>: \"Still taking it every day? Any muscle aches? Remember, no big amounts of grapefruit, and mention it if you get a new antibiotic.\""
+ ],flag:"Don't miss: 2 Ws and 3 Ms. Why, When, Muscles, Mixing, Mum."},
+
+{cat:"Counselling",title:"Basal insulin — fix fasting first",scen:"Optisulin / Toujeo / Tresiba, patient self-titrating",
+ lines:[
+  {r:"you",rc:"r-you",t:"Please check your sugar every morning before breakfast and write it down. That morning number tells us how well last night's dose worked."},
+  {r:"cust",rc:"r-cust",t:"How do I know when to change the dose?"},
+  {r:"you",rc:"r-you",t:"Your doctor's written plan tells you that. Go up slowly, only every few days, and only by the amount on your plan."},
+  {r:"cust",rc:"r-cust",t:"What if I go low?"},
+  {r:"you",rc:"r-you",t:"If you shake, sweat or feel confused, or the number is under 4, have sugar first, like jelly beans or juice. Check again in 15 minutes. Then don't go up tonight, and lower your dose as your plan says. If you go low more than once, call your doctor."},
+  {r:"you",rc:"r-you",t:"Eat regular meals while you're adjusting, drink plenty of water, and take extra care on days you exercise more or drink alcohol. Bring your sugar diary next time you collect your insulin and I'll look at it with you."},
+ ],
+ key:["Morning number = last night's report card. Titrate on fasting readings only.","Up slow, down fast. Any hypo cancels the planned increase.","No written plan, no self-titration. The GP sets the target and steps; we check they have the plan and understand it.","RACGP example table (2016–18 handbook): up 2 units every 3 days to target; fasting 4–6 on any day, down 2 units; under 4, down 4 units. Targets are set by the prescriber.","A high after dinner is not a basal problem. Fix fasting first, then refer."]},
+
+{cat:"Counselling",title:"Finasteride / dutasteride mood warning",scen:"Propecia, Proscar, Avodart, Duodart (TGA update)",
+ lines:[
+  {r:"you",rc:"r-you",t:"There's a new safety update on this medicine that we're going through with everyone who takes it. Can I take one minute?"},
+  {r:"you",rc:"r-you",t:"In a small number of people, this medicine has been linked to low mood, feeling anxious, and in rare cases thoughts of suicide. For some people these feelings have continued even after they stopped the tablet."},
+  {r:"you",rc:"r-you",t:"So keep an eye on how you're feeling. If you notice you're feeling down, more anxious, or not like yourself, please see your GP as soon as you can. Please don't just stop it on your own. Talk to your doctor first, unless it's an emergency."},
+  {r:"you",rc:"r-you",t:"Since you started this medicine, have you noticed any change in your mood?"},
+  {r:"cust",rc:"r-cust",t:"No, I've been fine."},
+  {r:"you",rc:"r-you",t:"Great. Here's the leaflet that explains it. If you ever feel unsafe or have thoughts of harming yourself, call Lifeline on 13 11 14, any time, or 000 if it's urgent. Look after your sleep, stay active and in touch with people, and go easy on alcohol."},
+ ],
+ key:["Normalise, say it plainly, give the action, hand over the CMI.","Say 'thoughts of suicide' once, calmly. Asking does not put the idea in someone's head.","TGA wording: see the GP as soon as possible; don't stop without speaking to the doctor unless it's an emergency.","New script: ask about past depression or suicidal thoughts and tell the doctor.","If they disclose suicidal thoughts: private room, ask directly, don't let them leave alone if at immediate risk, 000 / ED. Otherwise GP today or tomorrow, Lifeline 13 11 14, document, contact the prescriber.","Propecia patients: also invite them to mention sexual side effects."]},
 
 {cat:"Counselling",title:"Long-term PPI review",scen:"Repeat customer on omeprazole for years",
  lines:[
